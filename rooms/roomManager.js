@@ -84,14 +84,16 @@ class RoomManager {
     if (!room) return null;
 
     const gameMod = getGameModule(room.gameId);
-    const host = room.players[0] || null;
+    const host = room.players.find((p) => p.isHost) || room.players[0] || null;
     return {
       code: room.code,
       gameId: room.gameId,
       gameName: gameMod ? gameMod.meta.name : room.gameId,
       gameIcon: gameMod ? gameMod.meta.icon : '🎮',
       status: room.status,
+      inProgress: room.status !== 'waiting',
       playerCount: room.players.length,
+      minPlayers: room.minPlayers,
       maxPlayers: room.maxPlayers,
       isFull: room.players.length >= room.maxPlayers,
       hostNickname: host ? host.nickname : null,
@@ -110,6 +112,8 @@ class RoomManager {
       status: room.status,
       minPlayers: room.minPlayers,
       maxPlayers: room.maxPlayers,
+      manualStart: Boolean(room.manualStart),
+      settings: room.settings ? { ...room.settings } : {},
       players: room.players.map((p) => ({
         id: p.id,
         nickname: p.nickname,
@@ -121,7 +125,7 @@ class RoomManager {
     };
   }
 
-  async createRoom(socket, { gameId, nickname, authToken, avatar, frameColor } = {}) {
+  async createRoom(socket, { gameId, nickname, authToken, avatar, frameColor, settings } = {}) {
     const gameMod = getGameModule(gameId);
     if (!gameMod || gameMod.meta.status !== 'active') {
       return { ok: false, error: 'Seçilen oyun şu anda aktif değil.' };
@@ -139,12 +143,19 @@ class RoomManager {
 
     this.leaveRoom(socket, 'switched');
 
+    const initialSettings =
+      typeof gameMod.sanitizeSettings === 'function'
+        ? gameMod.sanitizeSettings(settings || {})
+        : {};
+
     const code = this.generateUniqueCode();
     const room = {
       code,
       gameId: gameMod.meta.id,
       minPlayers: gameMod.meta.minPlayers,
       maxPlayers: gameMod.meta.maxPlayers,
+      manualStart: Boolean(gameMod.meta.manualStart),
+      settings: initialSettings,
       status: 'waiting',
       players: [
         {
@@ -193,6 +204,10 @@ class RoomManager {
       return { ok: true, room: this.serializeRoom(room) };
     }
 
+    if (room.status !== 'waiting') {
+      return { ok: false, error: 'Bu odadaki oyun zaten başladı.' };
+    }
+
     if (room.players.length >= room.maxPlayers) {
       return { ok: false, error: 'Bu oda şu anda dolu.' };
     }
@@ -215,10 +230,75 @@ class RoomManager {
     const serialized = this.serializeRoom(room);
     this.io.to(normalizedCode).emit('room:update', serialized);
 
-    if (room.players.length >= room.minPlayers && !room.gameSession) {
+    // 2 kişilik klasik oyunlar otomatik başlar; parti oyunlarında (manualStart) kurucu başlatır
+    if (!room.manualStart && room.players.length >= room.minPlayers && !room.gameSession) {
       this.startGameForRoom(room);
     }
 
+    return { ok: true, room: this.serializeRoom(room) };
+  }
+
+  updateRoomSettings(socket, nextSettings = {}) {
+    const code = this.socketToRoom.get(socket.id);
+    if (!code) {
+      return { ok: false, error: 'Aktif bir odada değilsin.' };
+    }
+
+    const room = this.rooms.get(code);
+    if (!room) {
+      return { ok: false, error: 'Oda bulunamadı.' };
+    }
+
+    if (room.status !== 'waiting') {
+      return { ok: false, error: 'Oyun başladıktan sonra ayarlar değiştirilemez.' };
+    }
+
+    const player = room.players.find((p) => p.id === socket.id);
+    if (!player || !player.isHost) {
+      return { ok: false, error: 'Oda ayarlarını yalnızca oda kurucusu değiştirebilir.' };
+    }
+
+    const gameMod = getGameModule(room.gameId);
+    if (gameMod && typeof gameMod.sanitizeSettings === 'function') {
+      room.settings = gameMod.sanitizeSettings({
+        ...room.settings,
+        ...nextSettings,
+      });
+    }
+
+    const serialized = this.serializeRoom(room);
+    this.io.to(code).emit('room:update', serialized);
+    return { ok: true, room: serialized };
+  }
+
+  startRoomGame(socket) {
+    const code = this.socketToRoom.get(socket.id);
+    if (!code) {
+      return { ok: false, error: 'Aktif bir odada değilsin.' };
+    }
+
+    const room = this.rooms.get(code);
+    if (!room) {
+      return { ok: false, error: 'Oda bulunamadı.' };
+    }
+
+    if (room.status !== 'waiting') {
+      return { ok: false, error: 'Oyun zaten başladı.' };
+    }
+
+    const player = room.players.find((p) => p.id === socket.id);
+    if (!player || !player.isHost) {
+      return { ok: false, error: 'Oyunu yalnızca oda kurucusu başlatabilir.' };
+    }
+
+    if (room.players.length < room.minPlayers) {
+      return {
+        ok: false,
+        error: `Başlamak için en az ${room.minPlayers} oyuncu gerekiyor.`,
+      };
+    }
+
+    this.startGameForRoom(room);
     return { ok: true, room: this.serializeRoom(room) };
   }
 
@@ -317,12 +397,62 @@ class RoomManager {
     const leavingPlayer = room.players.find((p) => p.id === socket.id);
     room.players = room.players.filter((p) => p.id !== socket.id);
 
+    // Odada kimse kalmadıysa tamamen temizle
+    if (room.players.length === 0) {
+      if (room.gameSession) {
+        room.gameSession.destroy();
+        room.gameSession = null;
+      }
+      this.rooms.delete(code);
+      return;
+    }
+
+    // Kurucu ayrıldıysa sıradaki oyuncuyu kurucu yap
+    if (leavingPlayer && leavingPlayer.isHost && !room.players.some((p) => p.isHost)) {
+      room.players[0].isHost = true;
+    }
+
+    // Bekleme odasındayken ayrılma: oda açık kalır, liste güncellenir
+    if (room.status === 'waiting') {
+      const serialized = this.serializeRoom(room);
+      this.io.to(code).emit('room:update', serialized);
+      if (leavingPlayer) {
+        this.io.to(code).emit('room:notice', {
+          message:
+            reason === 'disconnected'
+              ? `${leavingPlayer.nickname} bağlantıyı kopardı.`
+              : `${leavingPlayer.nickname} odadan ayrıldı.`,
+        });
+      }
+      return;
+    }
+
+    // Çok oyunculu parti oyunu devam edebiliyorsa (hala >= minPlayers oyuncu varsa) kesintiye uğratma
+    if (
+      room.gameSession &&
+      typeof room.gameSession.onPlayerLeave === 'function' &&
+      room.players.length >= room.minPlayers
+    ) {
+      room.gameSession.onPlayerLeave(socket.id);
+      this.io.to(code).emit('room:update', this.serializeRoom(room));
+      if (leavingPlayer) {
+        this.io.to(code).emit('room:notice', {
+          message:
+            reason === 'disconnected'
+              ? `${leavingPlayer.nickname} bağlantıyı kopardı — oyun devam ediyor.`
+              : `${leavingPlayer.nickname} odadan ayrıldı — oyun devam ediyor.`,
+        });
+      }
+      return;
+    }
+
+    // Yeterli oyuncu kalmadı (örn: 2 kişilik oyun veya 1 kişi kaldı): oturumu bitir ve bildir
     if (room.gameSession) {
       room.gameSession.destroy();
       room.gameSession = null;
     }
 
-    if (room.players.length > 0 && leavingPlayer) {
+    if (leavingPlayer) {
       for (const remaining of room.players) {
         this.socketToRoom.delete(remaining.id);
         const remainingSocket = this.io.sockets.sockets.get(remaining.id);

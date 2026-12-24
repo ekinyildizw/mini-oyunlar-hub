@@ -53,10 +53,10 @@
       <!-- 1. GÖRÜNÜM: OYUN MERKEZİ (HUB) -->
       <section id="view-hub" class="view active" aria-labelledby="hub-title">
         <div class="hub-hero">
-          <span class="eyebrow">Tudy Gaming Hub • Çevrimiçi Oda Sistemi</span>
+          <span class="eyebrow">Tudy Gaming Hub • Çevrimiçi Parti & Düello</span>
           <h1 id="hub-title">Arkadaşlarınla anında kapış</h1>
           <p class="hero-subtitle">
-            Oyununu seç, karakterini kuşan, 4 haneli oda kodunu veya davet linkini paylaş ve saniyeler içinde gerçek zamanlı oyna.
+            Oyununu seç, karakterini kuşan, 4 haneli oda kodunu veya davet linkini paylaş ve 2–8 kişiyle saniyeler içinde gerçek zamanlı oyna.
           </p>
           <div class="hero-quick-join">
             <button type="button" id="hub-quick-join-btn" class="btn btn-secondary">
@@ -67,7 +67,7 @@
 
         <div class="section-header">
           <h2>Oyunlar</h2>
-          <span class="section-hint">Yeni oyunlar eklendikçe burada listelenir</span>
+          <span class="section-hint">Düello ve 2–8 kişilik parti oyunları</span>
         </div>
 
         <div id="game-grid" class="game-grid" aria-live="polite">
@@ -141,7 +141,7 @@
             <div class="action-box">
               <h3>Yeni Oda Kur</h3>
               <p class="muted-text small-text">
-                Arkadaşına gönderebileceğin özel bir oda kodu ve davet linki oluştur.
+                Arkadaşlarına gönderebileceğin özel bir oda kodu ve davet linki oluştur.
               </p>
               <button type="button" id="create-room-btn" class="btn btn-primary btn-block">
                 Oda Oluştur
@@ -189,7 +189,7 @@
         </div>
       </section>
 
-      <!-- 3. GÖRÜNÜM: BEKLEME ODASI -->
+      <!-- 3. GÖRÜNÜM: BEKLEME ODASI (2–8 OYUNCU & ODA AYARLARI) -->
       <section id="view-waiting" class="view" aria-labelledby="waiting-title">
         <div class="waiting-card glass-panel">
           <div class="waiting-pulse-wrap" aria-hidden="true">
@@ -199,8 +199,8 @@
 
           <span id="waiting-game-name" class="badge badge-active">Taş-Kağıt-Makas</span>
           <h2 id="waiting-title">Rakip Bekleniyor...</h2>
-          <p class="muted-text">
-            Oda kodunu veya davet linkini arkadaşınla paylaş. Katıldığında maç otomatik başlar.
+          <p id="waiting-subtitle" class="muted-text">
+            Oda kodunu veya davet linkini arkadaşlarınla paylaş.
           </p>
 
           <div class="room-code-box">
@@ -222,12 +222,32 @@
             </div>
           </div>
 
+          <!-- Oyuncular Listesi (2 veya 2–8 oyuncu) -->
+          <div class="waiting-section-head">
+            <span>Oyuncular</span>
+            <span id="waiting-player-count" class="badge badge-soon">1 / 2</span>
+          </div>
           <div class="player-slots" id="waiting-players">
             <!-- Oyuncu slotları JS ile dolar -->
           </div>
 
+          <!-- Parti Oyunları İçin Dinamik Lobi Ayarları Paneli -->
+          <div id="waiting-settings-panel" class="waiting-settings-panel hidden">
+            <!-- Kelime Bombası veya Modern İsim-Şehir ayarları JS ile render edilir -->
+          </div>
+
+          <!-- Kurucu Başlatma Alanı (manualStart oyunlarda görünür) -->
+          <div id="waiting-start-wrap" class="waiting-start-wrap hidden">
+            <button type="button" id="waiting-start-btn" class="btn btn-primary btn-block btn-lg">
+              Oyunu Başlat
+            </button>
+            <p id="waiting-host-note" class="small-text muted-text hidden">
+              Oda kurucusunun oyunu başlatması bekleniyor...
+            </p>
+          </div>
+
           <button type="button" id="waiting-leave-btn" class="btn btn-ghost btn-block mt-md">
-            Odayı Kapat ve Lobiye Dön
+            Odadan Ayrıl ve Lobiye Dön
           </button>
         </div>
       </section>
@@ -347,9 +367,9 @@
       <div id="profile-error" class="alert-box alert-error hidden" role="alert"></div>
 
       <div class="picker-section">
-        <span class="picker-label">Karakter Seç (16 Avatar)</span>
+        <span class="picker-label">Karakter Seç (16 Özel Avatar)</span>
         <div id="avatar-grid" class="avatar-grid" role="radiogroup" aria-label="Karakter Seçimi">
-          <!-- 16 karakter JS ile doldurulur -->
+          <!-- 16 WebP karakter JS ile doldurulur -->
         </div>
       </div>
 
@@ -401,6 +421,8 @@
   <script src="/js/avatars.js"></script>
   <script src="/js/games/rps.js"></script>
   <script src="/js/games/xox.js"></script>
+  <script src="/js/games/word-bomb.js"></script>
+  <script src="/js/games/isim-sehir.js"></script>
   <script src="/js/app.js"></script>
 </body>
 </html>

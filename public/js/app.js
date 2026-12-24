@@ -12,7 +12,7 @@
     inviteCode: null,
     activeGameClient: null,
     lastGameId: 'rps',
-    authMode: 'login', // 'login' | 'register'
+    authMode: 'login',
     authToken: null,
     userProfile: null,
     draftAvatar: 'ninja',
@@ -70,8 +70,15 @@
     // Waiting Room
     waitingGameIcon: document.getElementById('waiting-game-icon'),
     waitingGameName: document.getElementById('waiting-game-name'),
+    waitingTitle: document.getElementById('waiting-title'),
+    waitingSubtitle: document.getElementById('waiting-subtitle'),
     waitingRoomCode: document.getElementById('waiting-room-code'),
+    waitingPlayerCount: document.getElementById('waiting-player-count'),
     waitingPlayers: document.getElementById('waiting-players'),
+    waitingSettingsPanel: document.getElementById('waiting-settings-panel'),
+    waitingStartWrap: document.getElementById('waiting-start-wrap'),
+    waitingStartBtn: document.getElementById('waiting-start-btn'),
+    waitingHostNote: document.getElementById('waiting-host-note'),
     copyInviteBtn: document.getElementById('copy-invite-btn'),
     copyCodeBtn: document.getElementById('copy-code-btn'),
     nativeShareBtn: document.getElementById('native-share-btn'),
@@ -117,7 +124,6 @@
     toastContainer: document.getElementById('toast-container'),
   };
 
-  // Socket.io bağlantısı
   const socket = io({
     reconnection: true,
     reconnectionAttempts: 10,
@@ -171,7 +177,7 @@
     }
   }
 
-  // Oturum & Yerel Depolama Yardımcıları
+  // Oturum & Yerel Depolama
   function persistSession(token, profile) {
     state.authToken = token || null;
     state.userProfile = profile || null;
@@ -184,7 +190,7 @@
         localStorage.removeItem(STORAGE_PROFILE_KEY);
       }
     } catch (_err) {
-      // localStorage kapalıysa sessizce geç
+      // sessizce geç
     }
     syncAccountUI();
   }
@@ -227,7 +233,6 @@
         'xs'
       );
 
-      // Lobi hesaba göre otomatik dolar
       els.lobbyAccountCard.classList.remove('hidden');
       els.lobbyGuestField.classList.add('hidden');
       els.lobbyAccountName.textContent = profile.username;
@@ -245,7 +250,6 @@
       els.lobbyGuestField.classList.remove('hidden');
     }
 
-    // Profil modalı açıksa istatistikleri canlı güncelle
     if (profile && !els.profileModal.classList.contains('hidden')) {
       renderProfileStats(profile);
     }
@@ -255,9 +259,7 @@
     if (!state.authToken) return;
     try {
       const res = await fetch('/api/auth/me', {
-        headers: {
-          Authorization: `Bearer ${state.authToken}`,
-        },
+        headers: { Authorization: `Bearer ${state.authToken}` },
       });
       if (!res.ok) {
         persistSession(null, null);
@@ -268,7 +270,7 @@
         persistSession(state.authToken, data.profile);
       }
     } catch (_err) {
-      // ağ hatasında mevcut önbelleği koru
+      // önbelleği koru
     }
   }
 
@@ -372,6 +374,7 @@
     els.avatarGrid.innerHTML = avatars
       .map((av) => {
         const selected = av.id === state.draftAvatar;
+        const imgSrc = av.image || `/assets/avatars/${av.id}.webp`;
         return `
           <button
             type="button"
@@ -380,7 +383,9 @@
             role="radio"
             aria-checked="${selected ? 'true' : 'false'}"
           >
-            <span class="avatar-option-emoji" style="--avatar-bg: ${av.bg};" aria-hidden="true">${av.emoji}</span>
+            <span class="avatar-option-thumb">
+              <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(av.label)}" loading="lazy" decoding="async" />
+            </span>
             <span class="avatar-option-name">${escapeHtml(av.label)}</span>
           </button>
         `;
@@ -482,39 +487,109 @@
     showToast('Hesabından çıkış yapıldı.', 'info');
   }
 
-  // Oyun Merkezi & Oda Fonksiyonları
-  function unmountActiveGame() {
-    if (state.activeGameClient) {
-      state.activeGameClient.destroy();
-      state.activeGameClient = null;
+  // Özel Koyu Neon SVG Kapaklar (Yeni Parti Oyunları İçin)
+  function renderCardCoverHtml(game) {
+    if (game.thumbnail) {
+      return `
+        <div class="game-card-cover">
+          <img
+            src="${escapeHtml(game.thumbnail)}"
+            alt="${escapeHtml(game.name)}"
+            class="game-card-thumb"
+            loading="lazy"
+            decoding="async"
+          />
+          <span class="cover-badge badge ${game.status === 'active' ? 'badge-active' : 'badge-soon'}">
+            ${escapeHtml(game.badge || (game.status === 'active' ? 'Aktif' : 'Yakında...'))}
+          </span>
+        </div>
+      `;
     }
-    els.gameMount.innerHTML = '';
-  }
 
-  function getInviteUrl(code) {
-    return `${window.location.origin}/?room=${encodeURIComponent(code)}`;
-  }
-
-  async function copyToClipboard(text, successMsg) {
-    try {
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(text);
-      } else {
-        const temp = document.createElement('textarea');
-        temp.value = text;
-        temp.style.position = 'fixed';
-        temp.style.opacity = '0';
-        document.body.appendChild(temp);
-        temp.select();
-        document.execCommand('copy');
-        temp.remove();
-      }
-      showToast(successMsg, 'success');
-    } catch (_err) {
-      showToast('Kopyalanamadı. Kodu elle seçebilirsin.', 'error');
+    if (game.coverStyle === 'word-bomb') {
+      return `
+        <div class="game-card-cover cover-neon-bomb">
+          <svg class="neon-cover-svg" viewBox="0 0 320 190" aria-hidden="true">
+            <defs>
+              <radialGradient id="wbGlow" cx="50%" cy="55%" r="50%">
+                <stop offset="0%" stop-color="#f97316" stop-opacity="0.34" />
+                <stop offset="55%" stop-color="#a855f7" stop-opacity="0.16" />
+                <stop offset="100%" stop-color="#0d121b" stop-opacity="0" />
+              </radialGradient>
+              <linearGradient id="wbBody" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#1e293b" />
+                <stop offset="100%" stop-color="#0f172a" />
+              </linearGradient>
+            </defs>
+            <rect width="320" height="190" fill="url(#wbGlow)" />
+            <g opacity="0.9">
+              <rect x="34" y="42" width="42" height="42" rx="10" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="2" />
+              <text x="55" y="70" text-anchor="middle" fill="#7dd3fc" font-size="22" font-weight="800" font-family="Plus Jakarta Sans, sans-serif">KA</text>
+              <rect x="242" y="106" width="44" height="42" rx="10" fill="rgba(168,85,247,0.14)" stroke="#c084fc" stroke-width="2" />
+              <text x="264" y="134" text-anchor="middle" fill="#e9d5ff" font-size="22" font-weight="800" font-family="Plus Jakarta Sans, sans-serif">EL</text>
+              <circle cx="256" cy="52" r="4" fill="#38bdf8" />
+              <circle cx="64" cy="144" r="3.5" fill="#fb7185" />
+            </g>
+            <path d="M174 60 C186 38, 212 34, 224 48" fill="none" stroke="#fbbf24" stroke-width="4.5" stroke-linecap="round" />
+            <circle cx="225" cy="48" r="7" fill="#fef08a" />
+            <circle cx="225" cy="48" r="14" fill="#f97316" opacity="0.35" />
+            <rect x="148" y="55" width="24" height="14" rx="4" fill="#334155" stroke="#38bdf8" stroke-width="2" />
+            <circle cx="160" cy="112" r="46" fill="url(#wbBody)" stroke="#38bdf8" stroke-width="3.5" />
+            <circle cx="160" cy="112" r="54" fill="none" stroke="#a855f7" stroke-width="1.5" stroke-dasharray="8 6" opacity="0.7" />
+            <path d="M136 94 C142 82, 155 78, 166 80" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="4" stroke-linecap="round" />
+            <text x="160" y="121" text-anchor="middle" fill="#fb7185" font-size="22" font-weight="800" font-family="JetBrains Mono, monospace">07.0</text>
+          </svg>
+          <span class="cover-badge badge badge-active">${escapeHtml(game.badge || 'Aktif')}</span>
+        </div>
+      `;
     }
+
+    if (game.coverStyle === 'isim-sehir') {
+      return `
+        <div class="game-card-cover cover-neon-sheet">
+          <svg class="neon-cover-svg" viewBox="0 0 320 190" aria-hidden="true">
+            <defs>
+              <radialGradient id="isGlow" cx="50%" cy="50%" r="55%">
+                <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28" />
+                <stop offset="60%" stop-color="#6366f1" stop-opacity="0.16" />
+                <stop offset="100%" stop-color="#0d121b" stop-opacity="0" />
+              </radialGradient>
+            </defs>
+            <rect width="320" height="190" fill="url(#isGlow)" />
+            <g transform="translate(56, 26)">
+              <rect x="0" y="0" width="144" height="138" rx="16" fill="rgba(15,23,42,0.9)" stroke="#38bdf8" stroke-width="2.5" />
+              <line x1="18" y1="36" x2="126" y2="36" stroke="rgba(56,189,248,0.45)" stroke-width="2" />
+              <line x1="18" y1="68" x2="112" y2="68" stroke="rgba(168,85,247,0.45)" stroke-width="2" />
+              <line x1="18" y1="100" x2="122" y2="100" stroke="rgba(52,211,153,0.45)" stroke-width="2" />
+              <text x="18" y="28" fill="#7dd3fc" font-size="11" font-weight="700" font-family="Plus Jakarta Sans, sans-serif">İSİM • ŞEHİR • HAYVAN</text>
+              <rect x="18" y="45" width="64" height="14" rx="5" fill="rgba(56,189,248,0.22)" />
+              <rect x="18" y="77" width="82" height="14" rx="5" fill="rgba(168,85,247,0.22)" />
+              <rect x="18" y="109" width="54" height="14" rx="5" fill="rgba(52,211,153,0.24)" />
+              <text x="122" y="57" text-anchor="end" fill="#34d399" font-size="12" font-weight="800" font-family="JetBrains Mono, monospace">+10</text>
+              <text x="122" y="89" text-anchor="end" fill="#38bdf8" font-size="12" font-weight="800" font-family="JetBrains Mono, monospace">+5</text>
+              <text x="122" y="121" text-anchor="end" fill="#34d399" font-size="12" font-weight="800" font-family="JetBrains Mono, monospace">+10</text>
+            </g>
+            <g transform="translate(192, 54)">
+              <rect x="0" y="0" width="76" height="76" rx="18" fill="rgba(99,102,241,0.26)" stroke="#a855f7" stroke-width="3" />
+              <text x="38" y="51" text-anchor="middle" fill="#f8fafc" font-size="40" font-weight="800" font-family="Plus Jakarta Sans, sans-serif">Ş</text>
+            </g>
+          </svg>
+          <span class="cover-badge badge badge-active">${escapeHtml(game.badge || 'Aktif')}</span>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="game-card-top">
+        <div class="game-card-icon" aria-hidden="true">${escapeHtml(game.icon || '🎮')}</div>
+        <span class="badge ${game.status === 'active' ? 'badge-active' : 'badge-soon'}">
+          ${escapeHtml(game.badge || (game.status === 'active' ? 'Aktif' : 'Yakında...'))}
+        </span>
+      </div>
+    `;
   }
 
+  // Oyun Merkezi Render
   function renderHub() {
     els.gameGrid.innerHTML = '';
 
@@ -524,21 +599,18 @@
       card.className = `game-card ${isActive ? 'is-active' : 'is-coming-soon'}`;
 
       card.innerHTML = `
-        <div class="game-card-top">
-          <div class="game-card-icon" aria-hidden="true">${escapeHtml(game.icon || '🎮')}</div>
-          <span class="badge ${isActive ? 'badge-active' : 'badge-soon'}">${escapeHtml(game.badge || (isActive ? 'Aktif' : 'Yakında...'))}</span>
+        ${renderCardCoverHtml(game)}
+        <div class="game-card-body">
+          <h3>${escapeHtml(game.name)}</h3>
+          <p>${escapeHtml(game.shortDescription || '')}</p>
+          <button type="button" class="btn ${isActive ? 'btn-primary' : 'btn-ghost'} btn-block" ${isActive ? '' : 'disabled'}>
+            ${isActive ? 'Oyna' : 'Yakında...'}
+          </button>
         </div>
-        <h3>${escapeHtml(game.name)}</h3>
-        <p>${escapeHtml(game.shortDescription || '')}</p>
-        <button type="button" class="btn ${isActive ? 'btn-primary' : 'btn-ghost'} btn-block" ${isActive ? '' : 'disabled'}>
-          ${isActive ? 'Oyna' : 'Yakında...'}
-        </button>
       `;
 
       if (isActive) {
-        card.addEventListener('click', () => {
-          openLobbyForGame(game);
-        });
+        card.addEventListener('click', () => openLobbyForGame(game));
       }
 
       els.gameGrid.appendChild(card);
@@ -588,7 +660,7 @@
         : `${state.inviteCode} odasına davet edildin!`;
       els.inviteBannerSubtitle.textContent = state.userProfile
         ? `${state.userProfile.username} hesabınla tek tıkla katılabilirsin.`
-        : 'Takma adını yaz ve doğrudan maça katıl.';
+        : 'Takma adını yaz ve doğrudan odaya katıl.';
       els.inviteBannerAvatar.innerHTML = options.hostAvatar
         ? window.TudyAvatars.renderAvatarHtml(options.hostAvatar, options.hostFrameColor, 'sm')
         : '🔗';
@@ -613,16 +685,287 @@
     }
   }
 
+  // Parti Oyunu Lobi Ayarları Paneli (Kelime Bombası & Modern İsim-Şehir)
+  function sendSettingsPatch(patch) {
+    socket.emit('room:update_settings', patch, (res) => {
+      if (res && !res.ok && res.error) {
+        showToast(res.error, 'error');
+      }
+    });
+  }
+
+  function renderWaitingSettings(room, isHost) {
+    const gameMeta = findGameById(room.gameId);
+    const cfg = gameMeta && gameMeta.settingsConfig;
+    const panel = els.waitingSettingsPanel;
+
+    if (!room.manualStart || !cfg) {
+      panel.classList.add('hidden');
+      panel.innerHTML = '';
+      return;
+    }
+
+    panel.classList.remove('hidden');
+    const s = room.settings || cfg.defaults || {};
+
+    if (room.gameId === 'word-bomb') {
+      const catObj = cfg.categories.find((c) => c.id === s.category) || cfg.categories[0];
+      const speedObj = cfg.speeds.find((sp) => sp.id === s.speed) || cfg.speeds[1];
+      const isSurvival = s.winMode !== 'score';
+
+      if (!isHost) {
+        panel.innerHTML = `
+          <div class="settings-head">
+            <strong>Oda Ayarları</strong>
+            <span class="small-text muted-text">Kurucu belirliyor</span>
+          </div>
+          <div class="settings-summary-chips">
+            <span class="setting-chip">Kategori: <strong>${escapeHtml(catObj.label)}</strong></span>
+            <span class="setting-chip">Hız: <strong>${escapeHtml(speedObj.label)}</strong></span>
+            <span class="setting-chip">Mod: <strong>${isSurvival ? `Son Kalan (${s.lives} Can)` : `Hedef ${s.targetScore} Puan`}</strong></span>
+          </div>
+        `;
+        return;
+      }
+
+      panel.innerHTML = `
+        <div class="settings-head">
+          <strong>Oda Ayarları</strong>
+          <span class="badge badge-active">Kurucu</span>
+        </div>
+
+        <div class="setting-group">
+          <label class="setting-label" for="wb-set-category">Kategori</label>
+          <select id="wb-set-category" class="text-input select-input">
+            ${cfg.categories
+              .map(
+                (c) =>
+                  `<option value="${escapeHtml(c.id)}" ${c.id === s.category ? 'selected' : ''}>${escapeHtml(c.label)}</option>`
+              )
+              .join('')}
+          </select>
+        </div>
+
+        <div class="setting-group">
+          <span class="setting-label">Bomba Süresi / Hızı</span>
+          <div class="pill-choice-row">
+            ${cfg.speeds
+              .map(
+                (sp) => `
+                  <button type="button" class="pill-choice-btn ${sp.id === s.speed ? 'is-selected' : ''}" data-wb-speed="${escapeHtml(sp.id)}">
+                    ${escapeHtml(sp.label)}
+                  </button>
+                `
+              )
+              .join('')}
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <span class="setting-label">Oyun Modu / Bitiş Şartı</span>
+          <div class="pill-choice-row">
+            <button type="button" class="pill-choice-btn ${isSurvival ? 'is-selected' : ''}" data-wb-mode="survival">
+              Son Kalan Kazanır
+            </button>
+            <button type="button" class="pill-choice-btn ${!isSurvival ? 'is-selected' : ''}" data-wb-mode="score">
+              Hedef Puan
+            </button>
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <span class="setting-label">${isSurvival ? 'Can Sayısı' : 'Hedef Puan (+10/kelime)'}</span>
+          <div class="pill-choice-row">
+            ${
+              isSurvival
+                ? cfg.livesOptions
+                    .map(
+                      (lv) => `
+                        <button type="button" class="pill-choice-btn ${lv === s.lives ? 'is-selected' : ''}" data-wb-lives="${lv}">
+                          ${lv} Can ❤️
+                        </button>
+                      `
+                    )
+                    .join('')
+                : cfg.targetScoreOptions
+                    .map(
+                      (ts) => `
+                        <button type="button" class="pill-choice-btn ${ts === s.targetScore ? 'is-selected' : ''}" data-wb-target="${ts}">
+                          ${ts} Puan
+                        </button>
+                      `
+                    )
+                    .join('')
+            }
+          </div>
+        </div>
+      `;
+
+      const catSelect = panel.querySelector('#wb-set-category');
+      if (catSelect) {
+        catSelect.addEventListener('change', () => {
+          sendSettingsPatch({ category: catSelect.value });
+        });
+      }
+      panel.querySelectorAll('[data-wb-speed]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          sendSettingsPatch({ speed: btn.getAttribute('data-wb-speed') });
+        });
+      });
+      panel.querySelectorAll('[data-wb-mode]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          sendSettingsPatch({ winMode: btn.getAttribute('data-wb-mode') });
+        });
+      });
+      panel.querySelectorAll('[data-wb-lives]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          sendSettingsPatch({ lives: Number(btn.getAttribute('data-wb-lives')) });
+        });
+      });
+      panel.querySelectorAll('[data-wb-target]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          sendSettingsPatch({ targetScore: Number(btn.getAttribute('data-wb-target')) });
+        });
+      });
+      return;
+    }
+
+    if (room.gameId === 'isim-sehir') {
+      const selectedCats = Array.isArray(s.categories) ? s.categories : cfg.defaults.categories;
+      const catLabels = selectedCats.map((id) => {
+        const found = cfg.categories.find((c) => c.id === id);
+        return found ? found.label : id;
+      });
+
+      if (!isHost) {
+        panel.innerHTML = `
+          <div class="settings-head">
+            <strong>Oda Ayarları</strong>
+            <span class="small-text muted-text">Kurucu belirliyor</span>
+          </div>
+          <div class="settings-summary-chips">
+            <span class="setting-chip">Kategoriler (${selectedCats.length}): <strong>${escapeHtml(catLabels.join(', '))}</strong></span>
+            <span class="setting-chip">Tur Süresi: <strong>${s.roundDurationSec} sn</strong></span>
+            <span class="setting-chip">Kazanma Puanı: <strong>${s.targetScore} Puan</strong></span>
+          </div>
+        `;
+        return;
+      }
+
+      panel.innerHTML = `
+        <div class="settings-head">
+          <strong>Oda Ayarları</strong>
+          <span class="badge badge-active">Kurucu</span>
+        </div>
+
+        <div class="setting-group">
+          <span class="setting-label">Kategoriler (En az 3 seçili — şu an ${selectedCats.length})</span>
+          <div class="multi-chip-grid">
+            ${cfg.categories
+              .map((c) => {
+                const on = selectedCats.includes(c.id);
+                return `
+                  <button type="button" class="pill-choice-btn ${on ? 'is-selected' : ''}" data-is-cat="${escapeHtml(c.id)}">
+                    ${on ? '✓ ' : ''}${escapeHtml(c.label)}
+                  </button>
+                `;
+              })
+              .join('')}
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <span class="setting-label">Tur Süresi</span>
+          <div class="pill-choice-row">
+            ${cfg.durations
+              .map(
+                (dur) => `
+                  <button type="button" class="pill-choice-btn ${dur === s.roundDurationSec ? 'is-selected' : ''}" data-is-dur="${dur}">
+                    ${dur} sn
+                  </button>
+                `
+              )
+              .join('')}
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <span class="setting-label">Kazanma Puanı</span>
+          <div class="pill-choice-row">
+            ${cfg.targetScores
+              .map(
+                (ts) => `
+                  <button type="button" class="pill-choice-btn ${ts === s.targetScore ? 'is-selected' : ''}" data-is-target="${ts}">
+                    ${ts} Puan
+                  </button>
+                `
+              )
+              .join('')}
+          </div>
+        </div>
+      `;
+
+      panel.querySelectorAll('[data-is-cat]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const catId = btn.getAttribute('data-is-cat');
+          let next = [...selectedCats];
+          if (next.includes(catId)) {
+            if (next.length <= 3) {
+              showToast('En az 3 kategori seçili olmalıdır.', 'error');
+              return;
+            }
+            next = next.filter((id) => id !== catId);
+          } else {
+            next.push(catId);
+          }
+          sendSettingsPatch({ categories: next });
+        });
+      });
+      panel.querySelectorAll('[data-is-dur]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          sendSettingsPatch({ roundDurationSec: Number(btn.getAttribute('data-is-dur')) });
+        });
+      });
+      panel.querySelectorAll('[data-is-target]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          sendSettingsPatch({ targetScore: Number(btn.getAttribute('data-is-target')) });
+        });
+      });
+    }
+  }
+
   function renderWaitingRoom(room) {
     state.currentRoom = room;
+    const meInRoom = room.players.find((p) => p.id === socket.id);
+    const isHost = Boolean(meInRoom && meInRoom.isHost);
+
     els.waitingGameIcon.textContent = room.gameIcon || '🎮';
     els.waitingGameName.textContent = room.gameName || 'Oyun';
     els.waitingRoomCode.textContent = room.code;
+    els.waitingPlayerCount.textContent = `${room.players.length} / ${room.maxPlayers}`;
+
+    if (room.manualStart) {
+      els.waitingTitle.textContent =
+        room.players.length < room.minPlayers
+          ? 'Oyuncular Bekleniyor...'
+          : 'Oyun Başlamaya Hazır!';
+      els.waitingSubtitle.textContent =
+        '2–8 kişi katılabilir. Kurucu ayarları seçip hazır olduğunda oyunu başlatabilir.';
+    } else {
+      els.waitingTitle.textContent = 'Rakip Bekleniyor...';
+      els.waitingSubtitle.textContent =
+        'Oda kodunu veya davet linkini arkadaşınla paylaş. Katıldığında maç otomatik başlar.';
+    }
 
     els.nativeShareBtn.classList.toggle('hidden', typeof navigator.share !== 'function');
 
+    // Oyuncu slotları: 2 kişilikte 2 slot; 2-8 kişilikte katılanlar + 1 boş davet slotu (dolu değilse)
     const slots = [];
-    for (let i = 0; i < room.maxPlayers; i += 1) {
+    const slotCount = room.manualStart
+      ? Math.min(room.maxPlayers, Math.max(room.minPlayers, room.players.length + 1))
+      : room.maxPlayers;
+
+    for (let i = 0; i < slotCount; i += 1) {
       const player = room.players[i];
       if (player) {
         const avatarHtml = window.TudyAvatars.renderAvatarHtml(
@@ -634,15 +977,18 @@
           <div class="player-slot is-ready">
             ${avatarHtml}
             <div class="player-slot-body">
-              <div class="player-slot-name">${escapeHtml(player.nickname)} ${player.id === socket.id ? '(Sen)' : ''}</div>
-              <div class="player-slot-status">Hazır ✓</div>
+              <div class="player-slot-name">
+                ${escapeHtml(player.nickname)}${player.id === socket.id ? ' (Sen)' : ''}
+                ${player.isHost ? '<span class="host-crown" title="Oda Kurucusu">👑</span>' : ''}
+              </div>
+              <div class="player-slot-status">${player.isHost ? 'Kurucu • Hazır ✓' : 'Hazır ✓'}</div>
             </div>
           </div>
         `);
       } else {
         slots.push(`
           <div class="player-slot">
-            <div class="player-slot-placeholder" aria-hidden="true">?</div>
+            <div class="player-slot-placeholder" aria-hidden="true">+</div>
             <div class="player-slot-body">
               <div class="player-slot-name">Oyuncu ${i + 1}</div>
               <div class="player-slot-status">Bekleniyor...</div>
@@ -653,7 +999,61 @@
     }
 
     els.waitingPlayers.innerHTML = slots.join('');
+
+    // Ayarlar & Başlatma kontrolü
+    renderWaitingSettings(room, isHost);
+
+    if (room.manualStart) {
+      els.waitingStartWrap.classList.remove('hidden');
+      if (isHost) {
+        els.waitingStartBtn.classList.remove('hidden');
+        els.waitingHostNote.classList.add('hidden');
+        const canStart = room.players.length >= room.minPlayers;
+        els.waitingStartBtn.disabled = !canStart;
+        els.waitingStartBtn.textContent = canStart
+          ? `Oyunu Başlat (${room.players.length} Oyuncu)`
+          : `Başlamak için en az ${room.minPlayers} oyuncu gerekli`;
+      } else {
+        els.waitingStartBtn.classList.add('hidden');
+        els.waitingHostNote.classList.remove('hidden');
+      }
+    } else {
+      els.waitingStartWrap.classList.add('hidden');
+    }
+
     switchView('waiting');
+  }
+
+  function unmountActiveGame() {
+    if (state.activeGameClient) {
+      state.activeGameClient.destroy();
+      state.activeGameClient = null;
+    }
+    els.gameMount.innerHTML = '';
+  }
+
+  function getInviteUrl(code) {
+    return `${window.location.origin}/?room=${encodeURIComponent(code)}`;
+  }
+
+  async function copyToClipboard(text, successMsg) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const temp = document.createElement('textarea');
+        temp.value = text;
+        temp.style.position = 'fixed';
+        temp.style.opacity = '0';
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand('copy');
+        temp.remove();
+      }
+      showToast(successMsg, 'success');
+    } catch (_err) {
+      showToast('Kopyalanamadı. Kodu elle seçebilirsin.', 'error');
+    }
   }
 
   function leaveCurrentRoomAndGo(target = 'hub') {
@@ -789,6 +1189,13 @@
       const roomInfo = data.room;
       const targetGame = findGameById(roomInfo.gameId);
 
+      if (roomInfo.inProgress) {
+        openLobbyForGame(targetGame);
+        showBoxError(els.lobbyError, `"${code}" kodlu odadaki oyun zaten başladı.`);
+        clearUrlRoomParam();
+        return;
+      }
+
       if (roomInfo.isFull) {
         openLobbyForGame(targetGame);
         showBoxError(
@@ -836,6 +1243,12 @@
     }
   });
 
+  socket.on('room:notice', (payload) => {
+    if (payload && payload.message) {
+      showToast(payload.message, 'info');
+    }
+  });
+
   socket.on('game:started', ({ gameId, room, state: initialGameState }) => {
     state.currentRoom = room;
     state.lastGameId = gameId;
@@ -855,8 +1268,12 @@
     state.activeGameClient = gameRegistryEntry.mount({
       container: els.gameMount,
       room,
-      sendAction(type, payload) {
+      sendAction(type, payload, onAck) {
         socket.emit('game:action', { type, payload }, (res) => {
+          if (typeof onAck === 'function') {
+            onAck(res);
+            return;
+          }
           if (res && !res.ok && res.error) {
             showToast(res.error, 'error');
           }
@@ -875,7 +1292,7 @@
     });
 
     state.activeGameClient.updateState(initialGameState);
-    showToast('Rakip katıldı, maç başladı!', 'success');
+    showToast('Oyun başladı! İyi eğlenceler!', 'success');
   });
 
   socket.on('game:state', (nextState) => {
@@ -905,8 +1322,8 @@
 
     els.disconnectTitle.textContent =
       info && info.reason === 'disconnected'
-        ? 'Rakip Bağlantıyı Kopardı'
-        : 'Rakip Odadan Ayrıldı';
+        ? 'Oyuncu Bağlantıyı Kopardı'
+        : 'Oyuncu Odadan Ayrıldı';
     els.disconnectMessage.textContent =
       (info && info.message) || 'Diğer oyuncu odadan ayrıldı.';
 
@@ -932,7 +1349,6 @@
   els.profileSaveBtn.addEventListener('click', handleProfileSave);
   els.profileLogoutBtn.addEventListener('click', handleLogout);
 
-  // Modal arka plana tıklayınca kapat
   els.authModal.addEventListener('click', (e) => {
     if (e.target === els.authModal) closeAuthModal();
   });
@@ -957,6 +1373,16 @@
     state.inviteCode = null;
     clearUrlRoomParam();
     openLobbyForGame(state.selectedGame || findGameById('rps'));
+  });
+
+  els.waitingStartBtn.addEventListener('click', () => {
+    els.waitingStartBtn.disabled = true;
+    socket.emit('room:start_game', {}, (res) => {
+      if (!res || !res.ok) {
+        els.waitingStartBtn.disabled = false;
+        showToast((res && res.error) || 'Oyun başlatılamadı.', 'error');
+      }
+    });
   });
 
   els.roomCodeInput.addEventListener('input', () => {
@@ -1008,7 +1434,6 @@
   els.disconnectHubBtn.addEventListener('click', () => leaveCurrentRoomAndGo('hub'));
   els.disconnectNewRoomBtn.addEventListener('click', () => leaveCurrentRoomAndGo('lobby'));
 
-  // Başlangıç Akışı
   async function init() {
     loadStoredSession();
     syncAccountUI();
@@ -1027,24 +1452,7 @@
         syncAccountUI();
       }
     } catch (_err) {
-      state.games = [
-        {
-          id: 'rps',
-          name: 'Taş-Kağıt-Makas',
-          shortDescription: 'Hızlı refleks ve akıl oyunu! İlk 3 puana ulaşan maçı kazanır.',
-          icon: '✊',
-          status: 'active',
-          badge: '2 Oyuncu • İlk 3 Kazanır',
-        },
-        {
-          id: 'xox',
-          name: 'XOX (Tic-Tac-Toe)',
-          shortDescription: 'Klasik 3x3 strateji düellosu! Üç sembolü hizalayan ilk oyuncu kazanır.',
-          icon: '❌',
-          status: 'active',
-          badge: '2 Oyuncu • 3x3 Strateji',
-        },
-      ];
+      state.games = [];
     }
 
     renderHub();

@@ -2,22 +2,22 @@
   'use strict';
 
   const DEFAULT_AVATARS = [
-    { id: 'ninja', label: 'Ninja', emoji: '🥷', bg: 'linear-gradient(135deg, #312e81, #4f46e5)' },
-    { id: 'robot', label: 'Robot', emoji: '🤖', bg: 'linear-gradient(135deg, #0f766e, #06b6d4)' },
-    { id: 'cat', label: 'Kedi', emoji: '🐱', bg: 'linear-gradient(135deg, #9a3412, #f59e0b)' },
-    { id: 'alien', label: 'Uzaylı', emoji: '👽', bg: 'linear-gradient(135deg, #14532d, #22c55e)' },
-    { id: 'knight', label: 'Şövalye', emoji: '🛡️', bg: 'linear-gradient(135deg, #1e3a8a, #3b82f6)' },
-    { id: 'wizard', label: 'Büyücü', emoji: '🧙', bg: 'linear-gradient(135deg, #581c87, #a855f7)' },
-    { id: 'fox', label: 'Tilki', emoji: '🦊', bg: 'linear-gradient(135deg, #9a3412, #fb923c)' },
-    { id: 'astronaut', label: 'Astronot', emoji: '👨‍🚀', bg: 'linear-gradient(135deg, #1e293b, #38bdf8)' },
-    { id: 'panda', label: 'Panda', emoji: '🐼', bg: 'linear-gradient(135deg, #334155, #94a3b8)' },
-    { id: 'dragon', label: 'Ejderha', emoji: '🐉', bg: 'linear-gradient(135deg, #7f1d1d, #ef4444)' },
-    { id: 'owl', label: 'Baykuş', emoji: '🦉', bg: 'linear-gradient(135deg, #451a03, #d97706)' },
-    { id: 'octopus', label: 'Ahtapot', emoji: '🐙', bg: 'linear-gradient(135deg, #831843, #ec4899)' },
-    { id: 'ghost', label: 'Hayalet', emoji: '👻', bg: 'linear-gradient(135deg, #312e81, #818cf8)' },
-    { id: 'unicorn', label: 'Tekboynuz', emoji: '🦄', bg: 'linear-gradient(135deg, #701a75, #e879f9)' },
-    { id: 'tiger', label: 'Kaplan', emoji: '🐯', bg: 'linear-gradient(135deg, #78350f, #fbbf24)' },
-    { id: 'frog', label: 'Kurbağa', emoji: '🐸', bg: 'linear-gradient(135deg, #166534, #4ade80)' },
+    { id: 'ninja', label: 'Ninja', image: '/assets/avatars/ninja.webp' },
+    { id: 'robot', label: 'Robot', image: '/assets/avatars/robot.webp' },
+    { id: 'cat', label: 'Siber Kedi', image: '/assets/avatars/cat.webp' },
+    { id: 'alien', label: 'Uzaylı', image: '/assets/avatars/alien.webp' },
+    { id: 'knight', label: 'Şövalye', image: '/assets/avatars/knight.webp' },
+    { id: 'wizard', label: 'Büyücü', image: '/assets/avatars/wizard.webp' },
+    { id: 'fox', label: 'Tilki', image: '/assets/avatars/fox.webp' },
+    { id: 'astronaut', label: 'Astronot', image: '/assets/avatars/astronaut.webp' },
+    { id: 'panda', label: 'Panda', image: '/assets/avatars/panda.webp' },
+    { id: 'ghost', label: 'Hayalet', image: '/assets/avatars/ghost.webp' },
+    { id: 'pirate', label: 'Korsan', image: '/assets/avatars/pirate.webp' },
+    { id: 'dragon', label: 'Ejderha', image: '/assets/avatars/dragon.webp' },
+    { id: 'samurai', label: 'Samuray', image: '/assets/avatars/samurai.webp' },
+    { id: 'owl', label: 'Baykuş', image: '/assets/avatars/owl.webp' },
+    { id: 'skeleton', label: 'İskelet Kral', image: '/assets/avatars/skeleton.webp' },
+    { id: 'viking', label: 'Viking', image: '/assets/avatars/viking.webp' },
   ];
 
   const DEFAULT_FRAME_COLORS = [
@@ -65,14 +65,23 @@
   function renderAvatarHtml(avatarId, frameColor, size = 'md') {
     const av = getAvatarById(avatarId);
     const hex = sanitizeHexColor(frameColor);
+    const imgSrc = av.image || `/assets/avatars/${av.id}.webp`;
     return `
       <span
         class="avatar-badge avatar-${size}"
-        style="--frame-color: ${hex}; --avatar-bg: ${av.bg};"
+        style="--frame-color: ${hex};"
         title="${av.label}"
         aria-hidden="true"
       >
-        <span class="avatar-inner">${av.emoji}</span>
+        <span class="avatar-inner">
+          <img
+            src="${imgSrc}"
+            alt="${av.label}"
+            class="avatar-img"
+            loading="lazy"
+            decoding="async"
+          />
+        </span>
       </span>
     `;
   }

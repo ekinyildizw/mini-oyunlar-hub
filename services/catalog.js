@@ -1,22 +1,22 @@
 'use strict';
 
 const AVATARS = [
-  { id: 'ninja', label: 'Ninja', emoji: '🥷', bg: 'linear-gradient(135deg, #312e81, #4f46e5)' },
-  { id: 'robot', label: 'Robot', emoji: '🤖', bg: 'linear-gradient(135deg, #0f766e, #06b6d4)' },
-  { id: 'cat', label: 'Kedi', emoji: '🐱', bg: 'linear-gradient(135deg, #9a3412, #f59e0b)' },
-  { id: 'alien', label: 'Uzaylı', emoji: '👽', bg: 'linear-gradient(135deg, #14532d, #22c55e)' },
-  { id: 'knight', label: 'Şövalye', emoji: '🛡️', bg: 'linear-gradient(135deg, #1e3a8a, #3b82f6)' },
-  { id: 'wizard', label: 'Büyücü', emoji: '🧙', bg: 'linear-gradient(135deg, #581c87, #a855f7)' },
-  { id: 'fox', label: 'Tilki', emoji: '🦊', bg: 'linear-gradient(135deg, #9a3412, #fb923c)' },
-  { id: 'astronaut', label: 'Astronot', emoji: '👨‍🚀', bg: 'linear-gradient(135deg, #1e293b, #38bdf8)' },
-  { id: 'panda', label: 'Panda', emoji: '🐼', bg: 'linear-gradient(135deg, #334155, #94a3b8)' },
-  { id: 'dragon', label: 'Ejderha', emoji: '🐉', bg: 'linear-gradient(135deg, #7f1d1d, #ef4444)' },
-  { id: 'owl', label: 'Baykuş', emoji: '🦉', bg: 'linear-gradient(135deg, #451a03, #d97706)' },
-  { id: 'octopus', label: 'Ahtapot', emoji: '🐙', bg: 'linear-gradient(135deg, #831843, #ec4899)' },
-  { id: 'ghost', label: 'Hayalet', emoji: '👻', bg: 'linear-gradient(135deg, #312e81, #818cf8)' },
-  { id: 'unicorn', label: 'Tekboynuz', emoji: '🦄', bg: 'linear-gradient(135deg, #701a75, #e879f9)' },
-  { id: 'tiger', label: 'Kaplan', emoji: '🐯', bg: 'linear-gradient(135deg, #78350f, #fbbf24)' },
-  { id: 'frog', label: 'Kurbağa', emoji: '🐸', bg: 'linear-gradient(135deg, #166534, #4ade80)' },
+  { id: 'ninja', label: 'Ninja', image: '/assets/avatars/ninja.webp' },
+  { id: 'robot', label: 'Robot', image: '/assets/avatars/robot.webp' },
+  { id: 'cat', label: 'Siber Kedi', image: '/assets/avatars/cat.webp' },
+  { id: 'alien', label: 'Uzaylı', image: '/assets/avatars/alien.webp' },
+  { id: 'knight', label: 'Şövalye', image: '/assets/avatars/knight.webp' },
+  { id: 'wizard', label: 'Büyücü', image: '/assets/avatars/wizard.webp' },
+  { id: 'fox', label: 'Tilki', image: '/assets/avatars/fox.webp' },
+  { id: 'astronaut', label: 'Astronot', image: '/assets/avatars/astronaut.webp' },
+  { id: 'panda', label: 'Panda', image: '/assets/avatars/panda.webp' },
+  { id: 'ghost', label: 'Hayalet', image: '/assets/avatars/ghost.webp' },
+  { id: 'pirate', label: 'Korsan', image: '/assets/avatars/pirate.webp' },
+  { id: 'dragon', label: 'Ejderha', image: '/assets/avatars/dragon.webp' },
+  { id: 'samurai', label: 'Samuray', image: '/assets/avatars/samurai.webp' },
+  { id: 'owl', label: 'Baykuş', image: '/assets/avatars/owl.webp' },
+  { id: 'skeleton', label: 'İskelet Kral', image: '/assets/avatars/skeleton.webp' },
+  { id: 'viking', label: 'Viking', image: '/assets/avatars/viking.webp' },
 ];
 
 const FRAME_COLORS = [
@@ -33,12 +33,21 @@ const FRAME_COLORS = [
 const VALID_AVATAR_IDS = new Set(AVATARS.map((a) => a.id));
 const VALID_FRAME_COLORS = new Set(FRAME_COLORS.map((c) => c.hex.toLowerCase()));
 
+// Eski sürümden kalan avatar ID'leri için geriye dönük eşleme
+const LEGACY_AVATAR_MAP = {
+  octopus: 'pirate',
+  unicorn: 'samurai',
+  tiger: 'viking',
+  frog: 'skeleton',
+};
+
 const DEFAULT_AVATAR = 'ninja';
 const DEFAULT_FRAME_COLOR = '#6366f1';
 
 function normalizeAvatar(avatar) {
-  if (typeof avatar === 'string' && VALID_AVATAR_IDS.has(avatar)) {
-    return avatar;
+  if (typeof avatar === 'string') {
+    if (VALID_AVATAR_IDS.has(avatar)) return avatar;
+    if (LEGACY_AVATAR_MAP[avatar]) return LEGACY_AVATAR_MAP[avatar];
   }
   return DEFAULT_AVATAR;
 }
