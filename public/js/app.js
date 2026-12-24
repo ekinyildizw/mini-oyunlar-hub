@@ -1311,6 +1311,40 @@
     switchView('waiting');
   }
 
+  const loadedGameScripts = new Map();
+
+  function loadGameClientModule(gameId) {
+    if (window.MiniGames && window.MiniGames[gameId]) {
+      return Promise.resolve(window.MiniGames[gameId]);
+    }
+    if (loadedGameScripts.has(gameId)) {
+      return loadedGameScripts.get(gameId);
+    }
+
+    const safeId = String(gameId || '').replace(/[^a-z0-9-]/gi, '');
+    const promise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = `/js/games/${safeId}.js`;
+      script.async = true;
+      script.onload = () => {
+        if (window.MiniGames && window.MiniGames[safeId]) {
+          resolve(window.MiniGames[safeId]);
+        } else {
+          loadedGameScripts.delete(gameId);
+          reject(new Error(`Oyun modülü kayıtlı değil: ${safeId}`));
+        }
+      };
+      script.onerror = () => {
+        loadedGameScripts.delete(gameId);
+        reject(new Error(`Oyun betiği yüklenemedi: ${safeId}`));
+      };
+      document.body.appendChild(script);
+    });
+
+    loadedGameScripts.set(gameId, promise);
+    return promise;
+  }
+
   function unmountActiveGame() {
     if (state.activeGameClient) {
       state.activeGameClient.destroy();
@@ -1536,17 +1570,27 @@
     }
   });
 
-  socket.on('game:started', ({ gameId, room, state: initialGameState }) => {
+  socket.on('game:started', async ({ gameId, room, state: initialGameState }) => {
     state.currentRoom = room;
     state.lastGameId = gameId;
     els.disconnectModal.classList.add('hidden');
 
     unmountActiveGame();
 
-    const gameRegistryEntry = window.MiniGames && window.MiniGames[gameId];
-    if (!gameRegistryEntry || typeof gameRegistryEntry.mount !== 'function') {
+    state.activeGameClient = null;
+    state.pendingGameState = null;
+
+    let gameRegistryEntry = null;
+    try {
+      gameRegistryEntry = await loadGameClientModule(gameId);
+    } catch (_err) {
       showToast('Bu oyun modülü yüklenemedi.', 'error');
       leaveCurrentRoomAndGo('hub');
+      return;
+    }
+
+    // Yükleme sırasında oyuncu odadan ayrıldıysa başlatma
+    if (!state.currentRoom || state.currentRoom.code !== room.code) {
       return;
     }
 
@@ -1578,13 +1622,16 @@
       },
     });
 
-    state.activeGameClient.updateState(initialGameState);
+    state.activeGameClient.updateState(state.pendingGameState || initialGameState);
+    state.pendingGameState = null;
     showToast('Oyun başladı! İyi eğlenceler!', 'success');
   });
 
   socket.on('game:state', (nextState) => {
     if (state.activeGameClient) {
       state.activeGameClient.updateState(nextState);
+    } else if (state.currentRoom) {
+      state.pendingGameState = nextState;
     }
   });
 

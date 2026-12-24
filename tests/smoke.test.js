@@ -288,16 +288,16 @@ async function runTests() {
 
     await emitAck(c2, 'room:join', { code: createUno.room.code, authToken: u2.token });
     await emitAck(c3, 'room:join', { code: createUno.room.code, authToken: u3.token });
-    await emitAck(c1, 'room:update_settings', { initialHandSize: 5, allowStacking: true });
+    await emitAck(c1, 'room:update_settings', { initialHandSize: 9, allowStacking: true });
 
     const unoStarts = [c1, c2, c3].map((c) => waitForEvent(c, 'game:started'));
     const startUno = await emitAck(c1, 'room:start_game');
     assert.strictEqual(startUno.ok, true);
     const [us1, us2, us3] = await Promise.all(unoStarts);
 
-    assert.strictEqual(us1.state.myHand.length, 5);
-    assert.strictEqual(us2.state.myHand.length, 5);
-    assert.strictEqual(us3.state.myHand.length, 5);
+    assert.strictEqual(us1.state.myHand.length, 9);
+    assert.strictEqual(us2.state.myHand.length, 9);
+    assert.strictEqual(us3.state.myHand.length, 9);
 
     const unoSockets = { [c1.id]: c1, [c2.id]: c2, [c3.id]: c3 };
     const unoStates = { [c1.id]: us1.state, [c2.id]: us2.state, [c3.id]: us3.state };

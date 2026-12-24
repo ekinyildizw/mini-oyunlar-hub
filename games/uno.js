@@ -8,7 +8,7 @@ const COLOR_LABELS = {
   yellow: 'Sarı',
 };
 
-const VALID_HAND_SIZES = [5, 7];
+const VALID_HAND_SIZES = [5, 7, 9];
 
 const DEFAULT_SETTINGS = {
   initialHandSize: 7,
@@ -594,8 +594,9 @@ module.exports = {
     ],
     settingsConfig: {
       handSizeOptions: [
-        { value: 7, label: '7 Kart (Klasik)' },
         { value: 5, label: '5 Kart (Hızlı)' },
+        { value: 7, label: '7 Kart (Klasik)' },
+        { value: 9, label: '9 Kart (Uzun)' },
       ],
       defaults: DEFAULT_SETTINGS,
     },
