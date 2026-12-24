@@ -8,7 +8,7 @@ const { createAppServer } = require('../server');
 const { createMemoryProfileStore } = require('../services/profileStore');
 const { AVATARS } = require('../services/catalog');
 const codenamesMod = require('../games/codenames');
-const poolMod = require('../games/pool');
+const billiardsMod = require('../games/billiards');
 const unoMod = require('../games/uno');
 
 function waitForEvent(socket, eventName, timeoutMs = 5000) {
@@ -79,7 +79,7 @@ async function runTests() {
       rps: { countdownMs: 50, nextRoundDelayMs: 50 },
       'word-bomb': { turnDurationMs: 400, explosionDelayMs: 100 },
       'isim-sehir': { roundDurationMs: 2500 },
-      pool: { replayDelayMs: 80 },
+      billiards: { replayDelayMs: 80 },
     },
   });
 
@@ -94,7 +94,7 @@ async function runTests() {
     const gamesRes = await fetch(`${baseUrl}/api/games`);
     const gamesJson = await gamesRes.json();
     const activeIds = gamesJson.games.filter((g) => g.status === 'active').map((g) => g.id);
-    for (const expectedId of ['rps', 'xox', 'word-bomb', 'isim-sehir', 'codenames', 'pool', 'uno']) {
+    for (const expectedId of ['rps', 'xox', 'word-bomb', 'isim-sehir', 'codenames', 'billiards', 'uno']) {
       assert(activeIds.includes(expectedId), `Missing active game: ${expectedId}`);
     }
     console.log(`✓ 7 aktif oyun kataloğu doğrulandı (${activeIds.join(', ')})`);
@@ -238,7 +238,7 @@ async function runTests() {
     // 6. 8-TOP BİLARDO (2 Oyuncu: 2D Fizik Simülasyonu, Vuruş & Replay)
     // ------------------------------------------------------------------
     const createPool = await emitAck(c1, 'room:create', {
-      gameId: 'pool',
+      gameId: 'billiards',
       authToken: u1.token,
     });
     assert.strictEqual(createPool.ok, true);

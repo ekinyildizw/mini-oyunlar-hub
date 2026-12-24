@@ -30,7 +30,6 @@ function getBallGroup(id) {
 
 function createInitialRack() {
   const balls = [];
-  // Beyaz vuruş topu
   balls.push({ id: 0, x: 230, y: TABLE_H / 2, vx: 0, vy: 0, potted: false });
 
   // 15 topluk standart 8-Top üçgeni (köşelerde 1 düz + 1 çizgili, ortada 8 numara)
@@ -110,6 +109,7 @@ function snapshotFrame(balls) {
 
 /**
  * Sunucu taraflı 2D deterministik bilardo fizik simülasyonu.
+ * Sadece vuruş anında (angle, power) çalışır; 20Hz keyframe üretir, istemci 60 FPS akıcı interpole eder.
  */
 function simulateShot(initialBalls, angle, power) {
   const balls = initialBalls.map((b) => ({ ...b, vx: 0, vy: 0 }));
@@ -133,13 +133,11 @@ function simulateShot(initialBalls, angle, power) {
     let anyMoving = false;
 
     for (let sub = 0; sub < substeps; sub += 1) {
-      // 1. Konum güncelleme ve duvar çarpışmaları
       for (const b of balls) {
         if (b.potted) continue;
         b.x += b.vx / substeps;
         b.y += b.vy / substeps;
 
-        // Cep kontrolü
         let fellInPocket = false;
         for (const p of POCKETS) {
           if (Math.hypot(b.x - p.x, b.y - p.y) <= POCKET_CAPTURE_R) {
@@ -153,7 +151,6 @@ function simulateShot(initialBalls, angle, power) {
         }
         if (fellInPocket) continue;
 
-        // Bant (duvar) çarpışmaları
         const minX = RAIL + BALL_R;
         const maxX = TABLE_W - RAIL - BALL_R;
         const minY = RAIL + BALL_R;
@@ -176,7 +173,6 @@ function simulateShot(initialBalls, angle, power) {
         }
       }
 
-      // 2. Top-Top elastik çarpışmaları
       for (let i = 0; i < balls.length; i += 1) {
         const a = balls[i];
         if (a.potted) continue;
@@ -190,7 +186,6 @@ function simulateShot(initialBalls, angle, power) {
           const minDist = BALL_R * 2;
 
           if (dist > 0 && dist < minDist) {
-            // İlk temas edilen topu kaydet
             if (firstHitId === null) {
               if (a.id === 0) firstHitId = b.id;
               else if (b.id === 0) firstHitId = a.id;
@@ -199,14 +194,12 @@ function simulateShot(initialBalls, angle, power) {
             const nx = dx / dist;
             const ny = dy / dist;
 
-            // Çakışmayı ayır
             const overlap = (minDist - dist) / 2;
             a.x -= nx * overlap;
             a.y -= ny * overlap;
             b.x += nx * overlap;
             b.y += ny * overlap;
 
-            // Göreli hız bileşeni
             const rvx = b.vx - a.vx;
             const rvy = b.vy - a.vy;
             const velAlongNormal = rvx * nx + rvy * ny;
@@ -223,7 +216,6 @@ function simulateShot(initialBalls, angle, power) {
       }
     }
 
-    // 3. Sürtünme ve durma kontrolü
     for (const b of balls) {
       if (b.potted) continue;
       b.vx *= FRICTION;
@@ -237,6 +229,7 @@ function simulateShot(initialBalls, angle, power) {
       }
     }
 
+    // ~20 Hz örnekleme (her 3 adımda bir) -> sunucu ve ağ dostu, istemci 60 FPS interpole eder
     if (step % 3 === 0 || !anyMoving) {
       frames.push(snapshotFrame(balls));
     }
@@ -247,7 +240,7 @@ function simulateShot(initialBalls, angle, power) {
   return { balls, frames, pottedThisShot, firstHitId };
 }
 
-class PoolSession {
+class BilliardsSession {
   constructor(room, emitToPlayer, options = {}) {
     this.room = room;
     this.emitToPlayer = emitToPlayer;
@@ -291,7 +284,7 @@ class PoolSession {
     this.winnerId = null;
     this.winReason = null;
     this.rematchRequests = new Set();
-    this.lastShotMessage = 'Açılış vuruşu! İstakayı ayarla ve vur.';
+    this.lastShotMessage = 'Açılış vuruşu! Masada nişan al ve gücü ayarlayıp vur.';
     this.aimState = { angle: 0, power: 0.72 };
 
     const starter = this.room.players[this.startingIndex % this.room.players.length];
@@ -306,9 +299,16 @@ class PoolSession {
     return this.room.players.find((p) => p.id !== id) || null;
   }
 
+  getRemainingIdsForGroup(group) {
+    if (!group) return [];
+    return this.balls
+      .filter((b) => !b.potted && getBallGroup(b.id) === group)
+      .map((b) => b.id);
+  }
+
   countRemainingForGroup(group) {
     if (!group) return 7;
-    return this.balls.filter((b) => !b.potted && getBallGroup(b.id) === group).length;
+    return this.getRemainingIdsForGroup(group).length;
   }
 
   handleAction(playerId, type, payload = {}) {
@@ -399,7 +399,6 @@ class PoolSession {
     const eightPotted = sim.pottedThisShot.includes(8);
     const nonCuePotted = sim.pottedThisShot.filter((id) => id !== 0 && id !== 8);
 
-    // Kural değerlendirmesi
     let nextPhase = 'aiming';
     let nextTurnId = opponent ? opponent.id : playerId;
     let message = '';
@@ -421,13 +420,12 @@ class PoolSession {
       }
       nextPhase = 'finished';
     } else {
-      // Faul kontrolü
       let foul = false;
       let foulReason = '';
 
       if (cuePotted) {
         foul = true;
-        foulReason = 'Beyaz top cebe girdi (Faul)';
+        foulReason = 'Beyaz top deliğe girdi (Faul)';
       } else if (sim.firstHitId === null) {
         foul = true;
         foulReason = 'Hiçbir topa temas edilmedi (Faul)';
@@ -443,7 +441,6 @@ class PoolSession {
         }
       }
 
-      // Grup atanmamışsa ve faulsüz top girdiyse grupları ata
       if (!foul && shooterGroupBefore === null && nonCuePotted.length > 0) {
         const assigned = getBallGroup(nonCuePotted[0]);
         if (assigned === 'solids' || assigned === 'stripes') {
@@ -460,7 +457,6 @@ class PoolSession {
       );
 
       if (foul) {
-        // Beyaz topu temiz noktaya geri al ve rakibe El Topu ver
         const cue = this.balls.find((b) => b.id === 0);
         if (cue && cue.potted) {
           const spot = findSafeCueSpot(this.balls);
@@ -470,11 +466,11 @@ class PoolSession {
         }
         nextPhase = 'ball_in_hand';
         nextTurnId = opponent ? opponent.id : playerId;
-        message = `⚠️ ${foulReason}! ${opponent.nickname} el topu kazandı.`;
+        message = `⚠️ ${foulReason}! ${opponent.nickname} el topu (ball-in-hand) kazandı.`;
       } else if (pottedOwn) {
         nextPhase = 'aiming';
         nextTurnId = playerId;
-        message = `🔥 ${shooter.nickname} harika atış yaptı! Sıra devam ediyor.`;
+        message = `🔥 ${shooter.nickname} topu deliğe soktu! Sıra devam ediyor.`;
       } else {
         nextPhase = 'aiming';
         nextTurnId = opponent ? opponent.id : playerId;
@@ -485,7 +481,7 @@ class PoolSession {
     const replayMs =
       this.customReplayDelayMs !== null
         ? this.customReplayDelayMs
-        : Math.max(650, Math.min(3200, sim.frames.length * 36));
+        : Math.max(650, Math.min(3200, sim.frames.length * 42));
 
     this.phase = 'shooting';
     this.broadcastState();
@@ -507,7 +503,7 @@ class PoolSession {
         this.broadcastState();
         if (this.onMatchEnd) {
           this.onMatchEnd({
-            gameId: 'pool',
+            gameId: 'billiards',
             winnerId: this.winnerId,
             isDraw: false,
             players: this.room.players,
@@ -547,9 +543,11 @@ class PoolSession {
   getStateForPlayer(playerId) {
     const me = this.getPlayer(playerId);
     const opp = this.getOpponent(playerId);
+    const myGroup = me ? this.groups[me.id] || null : null;
+    const oppGroup = opp ? this.groups[opp.id] || null : null;
 
     return {
-      gameId: 'pool',
+      gameId: 'billiards',
       matchCount: this.matchCount,
       phase: this.phase,
       table: { width: TABLE_W, height: TABLE_H, rail: RAIL, ballR: BALL_R, pockets: POCKETS },
@@ -570,8 +568,9 @@ class PoolSession {
             nickname: me.nickname,
             avatar: me.avatar,
             frameColor: me.frameColor,
-            group: this.groups[me.id] || null,
-            remaining: this.countRemainingForGroup(this.groups[me.id] || null),
+            group: myGroup,
+            remainingIds: this.getRemainingIdsForGroup(myGroup),
+            remaining: this.countRemainingForGroup(myGroup),
             score: this.scores[me.id] || 0,
           }
         : null,
@@ -581,8 +580,9 @@ class PoolSession {
             nickname: opp.nickname,
             avatar: opp.avatar,
             frameColor: opp.frameColor,
-            group: this.groups[opp.id] || null,
-            remaining: this.countRemainingForGroup(this.groups[opp.id] || null),
+            group: oppGroup,
+            remainingIds: this.getRemainingIdsForGroup(oppGroup),
+            remaining: this.countRemainingForGroup(oppGroup),
             score: this.scores[opp.id] || 0,
           }
         : null,
@@ -623,26 +623,26 @@ class PoolSession {
 
 module.exports = {
   meta: {
-    id: 'pool',
+    id: 'billiards',
     name: '8-Top Bilardo',
-    shortDescription: 'Gerçekçi 2D fizik motorlu online bilardo! Düz veya çizgili toplarını temizle, 8 numarayla bitir.',
+    shortDescription: '60 FPS 2D Canvas fizik motorlu online bilardo! Düz veya çizgili toplarını temizle, 8 numarayla bitir.',
     description:
-      '2 kişilik gerçek zamanlı 8-Top Bilardo. Masada nişan al, vuruş gücünü ayarla, faullerden kaçın ve siyah 8 numaralı topla zaferi al!',
+      '2 kişilik gerçek zamanlı 8-Top Bilardo. Fare veya parmakla nişan al, vuruş gücünü ayarla, faulde El Topu kazan ve siyah 8 numaralı topla zaferi al!',
     icon: '🎱',
     coverStyle: 'pool',
     minPlayers: 2,
     maxPlayers: 2,
     manualStart: false,
     status: 'active',
-    badge: '2 Oyuncu • Fizik',
+    badge: '2 Oyuncu • 2D Fizik',
     rules: [
-      'İlk giren top Düz (1–7) veya Çizgili (9–15) grubunu belirler.',
-      'Kendi toplarının tamamını soktuktan sonra 8 numaralı siyah topu sokan kazanır.',
-      'Faul yaparsan rakibin Beyaz Topu masada istediği yere koyabilir (El Topu).',
+      'İlk deliğe giren top Düz (1–7) veya Çizgili (9–15) grubunu belirler.',
+      'Kendi toplarını bitirdikten sonra 8 numaralı siyah topu sokan kazanır (erken sokan kaybeder).',
+      'Beyaz top deliğe girerse faul olur; rakibin beyaz topu masada istediği yere sürükleyip bırakabilir.',
     ],
   },
   simulateShot,
   createSession(room, emitToPlayer, options) {
-    return new PoolSession(room, emitToPlayer, options);
+    return new BilliardsSession(room, emitToPlayer, options);
   },
 };

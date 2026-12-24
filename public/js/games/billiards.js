@@ -43,7 +43,22 @@
     return 'Açık Masa';
   }
 
-  function createPoolClient({ container, room, sendAction, requestRematch, returnToHub }) {
+  function renderRemainingBallsMini(player) {
+    if (!player || !player.group) return '';
+    const ids = Array.isArray(player.remainingIds) ? player.remainingIds : [];
+    if (ids.length === 0) {
+      return '<span class="pool-mini-ball is-eight" title="Hedef: 8 Numara">8</span>';
+    }
+    return ids
+      .map((id) => {
+        const isStripe = id >= 9;
+        const c = BALL_COLORS[id] || '#fff';
+        return `<span class="pool-mini-ball ${isStripe ? 'is-stripe' : ''}" style="--ball-c:${c};">${id}</span>`;
+      })
+      .join('');
+  }
+
+  function createBilliardsClient({ container, room, sendAction, requestRematch, returnToHub }) {
     let currentState = null;
     let aimAngle = 0;
     let aimPower = 0.68;
@@ -66,11 +81,9 @@
 
     function getCanvasCoords(canvas, clientX, clientY) {
       const rect = canvas.getBoundingClientRect();
-      const scaleX = 900 / rect.width;
-      const scaleY = 450 / rect.height;
       return {
-        x: (clientX - rect.left) * scaleX,
-        y: (clientY - rect.top) * scaleY,
+        x: ((clientX - rect.left) / rect.width) * 900,
+        y: ((clientY - rect.top) / rect.height) * 450,
       };
     }
 
@@ -96,20 +109,17 @@
       const isStripe = id >= 9 && id <= 15;
       const color = BALL_COLORS[id] || '#ffffff';
 
-      // Gölge
       ctx.save();
       ctx.beginPath();
       ctx.arc(x + 2, y + 3, r, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
       ctx.fill();
 
-      // Ana gövde
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fillStyle = isStripe ? '#f8fafc' : color;
       ctx.fill();
 
-      // Çizgili toplar için orta kuşak
       if (isStripe) {
         ctx.save();
         ctx.beginPath();
@@ -120,7 +130,6 @@
         ctx.restore();
       }
 
-      // Numara dairesi
       if (id !== 0) {
         ctx.beginPath();
         ctx.arc(x, y, r * 0.48, 0, Math.PI * 2);
@@ -134,7 +143,6 @@
         ctx.fillText(String(id), x, y + 0.5);
       }
 
-      // 3D parlama
       const grad = ctx.createRadialGradient(x - r * 0.35, y - r * 0.35, 1, x, y, r);
       grad.addColorStop(0, 'rgba(255,255,255,0.45)');
       grad.addColorStop(0.55, 'rgba(255,255,255,0)');
@@ -143,7 +151,6 @@
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fillStyle = grad;
       ctx.fill();
-
       ctx.restore();
     }
 
@@ -155,16 +162,14 @@
 
       ctx.clearRect(0, 0, width, height);
 
-      // Dış antrasit-ahşap çerçeve
+      // Dış çerçeve
       ctx.fillStyle = '#1b2434';
       ctx.fillRect(0, 0, width, height);
-
-      // Çerçeve iç neon çizgi
       ctx.strokeStyle = 'rgba(56, 189, 248, 0.32)';
       ctx.lineWidth = 3;
       ctx.strokeRect(2, 2, width - 4, height - 4);
 
-      // Çuha (koyu zümrüt-petrol yeşil)
+      // Çuha
       const feltGrad = ctx.createRadialGradient(
         width / 2,
         height / 2,
@@ -178,7 +183,7 @@
       ctx.fillStyle = feltGrad;
       ctx.fillRect(rail, rail, width - rail * 2, height - rail * 2);
 
-      // Açılış çizgisi (baulk line)
+      // Açılış çizgisi ve orta nokta
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -186,7 +191,11 @@
       ctx.lineTo(230, height - rail);
       ctx.stroke();
 
-      // Masa iç çerçeve gölgesi
+      ctx.beginPath();
+      ctx.arc(640, height / 2, 4, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.fill();
+
       ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
       ctx.lineWidth = 5;
       ctx.strokeRect(rail, rail, width - rail * 2, height - rail * 2);
@@ -202,7 +211,6 @@
         ctx.stroke();
       }
 
-      // El Topu (Ball-in-hand) yerleştirme önizlemesi
       const ballsToRender = isReplaying ? displayBalls : currentState.balls;
       for (const b of ballsToRender) {
         if (b.potted) continue;
@@ -212,6 +220,7 @@
         drawBall(ctx, b.id, b.x, b.y, ballR);
       }
 
+      // El topu (ball-in-hand) sürükle-bırak önizlemesi
       if (currentState.phase === 'ball_in_hand' && currentState.isMyTurn) {
         const valid = isHandSpotValid(handPos.x, handPos.y);
         drawBall(ctx, 0, handPos.x, handPos.y, ballR);
@@ -224,25 +233,23 @@
         ctx.setLineDash([]);
       }
 
-      // İstaka ve nişan çizgisi (aiming aşamasında)
+      // Nişan çizgisi + hedef top yön oku + istaka
       if (currentState.phase === 'aiming' && !isReplaying) {
         const cue = ballsToRender.find((b) => b.id === 0 && !b.potted);
         if (cue) {
           const activeAngle = currentState.isMyTurn ? aimAngle : oppAim.angle;
           const activePower = currentState.isMyTurn ? aimPower : oppAim.power;
 
-          // Nişan lazeri (ilk çarpışma mesafesini yaklaşık hesapla)
           const dx = Math.cos(activeAngle);
           const dy = Math.sin(activeAngle);
-          let maxLen = 520;
+          let maxLen = 580;
+          let hitTargetBall = null;
 
-          // Duvara çarpma mesafesi
           if (dx > 0.0001) maxLen = Math.min(maxLen, (width - rail - ballR - cue.x) / dx);
           if (dx < -0.0001) maxLen = Math.min(maxLen, (rail + ballR - cue.x) / dx);
           if (dy > 0.0001) maxLen = Math.min(maxLen, (height - rail - ballR - cue.y) / dy);
           if (dy < -0.0001) maxLen = Math.min(maxLen, (rail + ballR - cue.y) / dy);
 
-          // Diğer toplara çarpma mesafesi
           for (const b of ballsToRender) {
             if (b.potted || b.id === 0) continue;
             const ocx = b.x - cue.x;
@@ -253,7 +260,10 @@
             const radSum = ballR * 2;
             if (perpSq < radSum * radSum) {
               const hitDist = proj - Math.sqrt(radSum * radSum - perpSq);
-              if (hitDist > 0 && hitDist < maxLen) maxLen = hitDist;
+              if (hitDist > 0 && hitDist < maxLen) {
+                maxLen = hitDist;
+                hitTargetBall = b;
+              }
             }
           }
 
@@ -265,24 +275,40 @@
           ctx.moveTo(cue.x, cue.y);
           ctx.lineTo(endX, endY);
           ctx.strokeStyle = currentState.isMyTurn
-            ? 'rgba(56, 189, 248, 0.72)'
+            ? 'rgba(56, 189, 248, 0.78)'
             : 'rgba(148, 163, 184, 0.35)';
           ctx.lineWidth = 2;
           ctx.setLineDash([7, 6]);
           ctx.stroke();
           ctx.setLineDash([]);
 
-          // Hayalet top (temas önizlemesi)
+          // Hayalet top
           ctx.beginPath();
           ctx.arc(endX, endY, ballR, 0, Math.PI * 2);
           ctx.strokeStyle = currentState.isMyTurn
-            ? 'rgba(56, 189, 248, 0.55)'
+            ? 'rgba(56, 189, 248, 0.6)'
             : 'rgba(148, 163, 184, 0.25)';
-          ctx.lineWidth = 1.5;
+          ctx.lineWidth = 1.6;
           ctx.stroke();
 
-          // İstaka çizimi (güce göre geri çekilir)
-          const pullback = 16 + activePower * 44;
+          // Hedef topun gideceği kısa yön çizgisi
+          if (hitTargetBall && currentState.isMyTurn) {
+            const tx = hitTargetBall.x - endX;
+            const ty = hitTargetBall.y - endY;
+            const tLen = Math.hypot(tx, ty) || 1;
+            ctx.beginPath();
+            ctx.moveTo(hitTargetBall.x, hitTargetBall.y);
+            ctx.lineTo(
+              hitTargetBall.x + (tx / tLen) * 74,
+              hitTargetBall.y + (ty / tLen) * 74
+            );
+            ctx.strokeStyle = 'rgba(250, 204, 21, 0.8)';
+            ctx.lineWidth = 2.2;
+            ctx.stroke();
+          }
+
+          // İstaka çizimi
+          const pullback = 16 + activePower * 46;
           const cueLen = 210;
           const tipX = cue.x - dx * pullback;
           const tipY = cue.y - dy * pullback;
@@ -358,7 +384,7 @@
 
     function emitAimThrottled() {
       const now = Date.now();
-      if (now - lastAimEmitMs < 75) return;
+      if (now - lastAimEmitMs < 65) return;
       lastAimEmitMs = now;
       sendAction('aim', { angle: aimAngle, power: aimPower });
     }
@@ -372,8 +398,8 @@
         handPos = cue ? { x: cue.x, y: cue.y } : { x: 230, y: 225 };
       }
 
-      const me = state.me || { nickname: 'Sen', score: 0, group: null, remaining: 7 };
-      const opp = state.opponent || { nickname: 'Rakip', score: 0, group: null, remaining: 7 };
+      const me = state.me || { nickname: 'Sen', score: 0, group: null, remaining: 7, remainingIds: [] };
+      const opp = state.opponent || { nickname: 'Rakip', score: 0, group: null, remaining: 7, remainingIds: [] };
 
       const isMyTurn = state.isMyTurn;
       const isOppTurn =
@@ -425,7 +451,7 @@
           <div class="pool-controls glass-panel">
             <div class="pool-power-wrap">
               <div class="pool-power-head">
-                <span class="small-text muted-text">Masaya dokunarak nişan al • Vuruş Gücü</span>
+                <span class="small-text muted-text">Masada sürükleyerek nişan al • Vuruş Şiddeti</span>
                 <strong id="pool-power-label">%${pct}</strong>
               </div>
               <input
@@ -438,16 +464,20 @@
                 aria-label="Vuruş Gücü"
               />
             </div>
-            <button type="button" id="pool-shoot-btn" class="btn btn-primary btn-lg pool-shoot-btn">
-              Vur! 🎱
-            </button>
+            <div class="pool-action-btns">
+              <button type="button" id="pool-nudge-left" class="btn btn-secondary btn-sm" title="İnce ayar sol">↺</button>
+              <button type="button" id="pool-nudge-right" class="btn btn-secondary btn-sm" title="İnce ayar sağ">↻</button>
+              <button type="button" id="pool-shoot-btn" class="btn btn-primary btn-lg pool-shoot-btn">
+                Vur! 🎱
+              </button>
+            </div>
           </div>
         `;
       } else if (state.phase === 'ball_in_hand' && isMyTurn) {
         controlsHtml = `
           <div class="pool-controls glass-panel">
             <span class="small-text muted-text">
-              <strong>El Topu!</strong> Masada beyaz topu koymak istediğin yere dokun ve onayla.
+              <strong>El Topu (Ball-in-Hand)!</strong> Beyaz topu masada istediğin uygun noktaya sürükleyip bırak.
             </span>
             <button type="button" id="pool-place-btn" class="btn btn-primary btn-lg">
               Topu Koy ✓
@@ -489,8 +519,8 @@
               </div>
               <div class="xox-player-meta">
                 <span class="pool-group-pill">${groupLabel(me.group)}</span>
-                <span class="score-status">${me.group ? `${me.remaining} top` : ''}</span>
               </div>
+              <div class="pool-mini-rack">${renderRemainingBallsMini(me)}</div>
             </div>
           </div>
 
@@ -506,8 +536,8 @@
               </div>
               <div class="xox-player-meta">
                 <span class="pool-group-pill">${groupLabel(opp.group)}</span>
-                <span class="score-status">${opp.group ? `${opp.remaining} top` : ''}</span>
               </div>
+              <div class="pool-mini-rack is-right">${renderRemainingBallsMini(opp)}</div>
             </div>
             ${renderAvatar(opp, 'sm')}
           </div>
@@ -524,7 +554,6 @@
         ${matchEndHtml}
       `;
 
-      // Canvas etkileşimleri (Dokunmatik + Fare)
       const canvas = container.querySelector('#pool-canvas');
       if (canvas) {
         const updatePointer = (clientX, clientY) => {
@@ -576,6 +605,23 @@
         slider.addEventListener('input', () => {
           aimPower = Number(slider.value) / 100;
           if (powerLabel) powerLabel.textContent = `%${slider.value}`;
+          drawTable();
+          emitAimThrottled();
+        });
+      }
+
+      const nudgeLeft = container.querySelector('#pool-nudge-left');
+      const nudgeRight = container.querySelector('#pool-nudge-right');
+      if (nudgeLeft) {
+        nudgeLeft.addEventListener('click', () => {
+          aimAngle -= 0.015;
+          drawTable();
+          emitAimThrottled();
+        });
+      }
+      if (nudgeRight) {
+        nudgeRight.addEventListener('click', () => {
+          aimAngle += 0.015;
           drawTable();
           emitAimThrottled();
         });
@@ -633,7 +679,7 @@
   }
 
   window.MiniGames = window.MiniGames || {};
-  window.MiniGames.pool = {
-    mount: createPoolClient,
+  window.MiniGames.billiards = {
+    mount: createBilliardsClient,
   };
 })();

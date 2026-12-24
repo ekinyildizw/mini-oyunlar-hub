@@ -5,7 +5,7 @@ const xoxGame = require('./xox');
 const wordBombGame = require('./word-bomb');
 const isimSehirGame = require('./isim-sehir');
 const codenamesGame = require('./codenames');
-const poolGame = require('./pool');
+const billiardsGame = require('./billiards');
 const unoGame = require('./uno');
 
 // Mevcut kapak görsellerini aktif oyun meta bilgilerine bağla
@@ -25,7 +25,7 @@ const ACTIVE_GAMES = {
   [wordBombGame.meta.id]: wordBombGame,
   [isimSehirGame.meta.id]: isimSehirGame,
   [codenamesGame.meta.id]: codenamesGame,
-  [poolGame.meta.id]: poolGame,
+  [billiardsGame.meta.id]: billiardsGame,
   [unoGame.meta.id]: unoGame,
 };
 

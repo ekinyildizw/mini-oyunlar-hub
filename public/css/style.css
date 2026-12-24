@@ -3934,3 +3934,52 @@ input {
     align-items: stretch;
   }
 }
+
+/* 8-Top Bilardo: Kalan Top Mini Rafı, İnce Ayar Butonları & Yatay/Dikey Mobil Ölçekleme */
+.pool-mini-rack {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 3px;
+}
+
+.pool-mini-rack.is-right {
+  justify-content: flex-end;
+}
+
+.pool-mini-ball {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ball-c, #38bdf8);
+  color: #0f172a;
+  font-size: 0.62rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid rgba(255, 255, 255, 0.7);
+}
+
+.pool-mini-ball.is-stripe {
+  background: linear-gradient(180deg, #f8fafc 22%, var(--ball-c) 22%, var(--ball-c) 78%, #f8fafc 78%);
+}
+
+.pool-mini-ball.is-eight {
+  background: #0f172a;
+  color: #f8fafc;
+  border-color: #a855f7;
+}
+
+.pool-action-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .pool-canvas-wrap {
+    max-height: calc(100dvh - 190px);
+    width: auto;
+    margin: 0 auto;
+  }
+}
