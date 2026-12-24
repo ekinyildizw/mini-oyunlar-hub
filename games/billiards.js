@@ -97,6 +97,37 @@ function findSafeCueSpot(balls) {
   return { x: 230, y: TABLE_H / 2 };
 }
 
+function computeDefaultAimAngle(balls, playerGroup) {
+  const cue = balls.find((b) => b.id === 0 && !b.potted);
+  if (!cue) return 0;
+
+  // Uygun hedef toplardan en yakınına otomatik nişan al
+  let targets = balls.filter((b) => {
+    if (b.potted || b.id === 0) return false;
+    if (!playerGroup) return b.id !== 8;
+    return getBallGroup(b.id) === playerGroup;
+  });
+
+  if (targets.length === 0) {
+    targets = balls.filter((b) => !b.potted && b.id === 8);
+  }
+  if (targets.length === 0) {
+    targets = balls.filter((b) => !b.potted && b.id !== 0);
+  }
+
+  let best = null;
+  let bestDist = Infinity;
+  for (const t of targets) {
+    const d = Math.hypot(t.x - cue.x, t.y - cue.y);
+    if (d < bestDist) {
+      bestDist = d;
+      best = t;
+    }
+  }
+
+  return best ? Math.atan2(best.y - cue.y, best.x - cue.x) : 0;
+}
+
 function snapshotFrame(balls) {
   const frame = [];
   for (const b of balls) {
@@ -109,7 +140,7 @@ function snapshotFrame(balls) {
 
 /**
  * Sunucu taraflı 2D deterministik bilardo fizik simülasyonu.
- * Sadece vuruş anında (angle, power) çalışır; 20Hz keyframe üretir, istemci 60 FPS akıcı interpole eder.
+ * Sadece vuruş anında (angle, power) çalışır; akıcı keyframe'ler üretir ve istemci 60 FPS interpole eder.
  */
 function simulateShot(initialBalls, angle, power) {
   const balls = initialBalls.map((b) => ({ ...b, vx: 0, vy: 0 }));
@@ -229,8 +260,8 @@ function simulateShot(initialBalls, angle, power) {
       }
     }
 
-    // ~20 Hz örnekleme (her 3 adımda bir) -> sunucu ve ağ dostu, istemci 60 FPS interpole eder
-    if (step % 3 === 0 || !anyMoving) {
+    // Her 2 adımda 1 keyframe (~30fps örnekleme) -> çok akıcı 60fps interpolasyon
+    if (step % 2 === 0 || !anyMoving) {
       frames.push(snapshotFrame(balls));
     }
 
@@ -253,6 +284,7 @@ class BilliardsSession {
     this.matchCount = 0;
     this.scores = {};
     this.startingIndex = 0;
+    this.shotCounter = 0;
 
     for (const p of this.room.players) {
       this.scores[p.id] = 0;
@@ -280,15 +312,19 @@ class BilliardsSession {
     this.matchCount += 1;
     this.balls = createInitialRack();
     this.phase = 'aiming'; // 'aiming' | 'shooting' | 'ball_in_hand' | 'finished'
-    this.groups = {}; // playerId -> 'solids' | 'stripes' | null
+    this.groups = {};
     this.winnerId = null;
     this.winReason = null;
     this.rematchRequests = new Set();
+    this.activeReplay = null;
     this.lastShotMessage = 'Açılış vuruşu! Masada nişan al ve gücü ayarlayıp vur.';
-    this.aimState = { angle: 0, power: 0.72 };
 
     const starter = this.room.players[this.startingIndex % this.room.players.length];
     this.currentTurnId = starter ? starter.id : null;
+    this.aimState = {
+      angle: computeDefaultAimAngle(this.balls, null),
+      power: 0.72,
+    };
   }
 
   getPlayer(id) {
@@ -368,6 +404,10 @@ class BilliardsSession {
     }
 
     this.phase = 'aiming';
+    this.aimState = {
+      angle: computeDefaultAimAngle(this.balls, this.groups[playerId] || null),
+      power: 0.65,
+    };
     this.lastShotMessage = 'Beyaz top yerleştirildi. Şimdi vuruşunu yap!';
     this.broadcastState();
     return { ok: true };
@@ -392,8 +432,10 @@ class BilliardsSession {
     const shooterGroupBefore = this.groups[playerId] || null;
     const remainingOwnBefore = this.countRemainingForGroup(shooterGroupBefore);
 
-    const sim = simulateShot(this.balls, numAngle, numPower);
-    this.balls = sim.balls;
+    // Vuruş öncesi konumları koru: animasyon bitene kadar istemciler final konuma zıplamaz!
+    const ballsBeforeShot = this.balls.map((b) => ({ ...b }));
+    const sim = simulateShot(ballsBeforeShot, numAngle, numPower);
+    const ballsAfterShot = sim.balls;
 
     const cuePotted = sim.pottedThisShot.includes(0);
     const eightPotted = sim.pottedThisShot.includes(8);
@@ -404,6 +446,7 @@ class BilliardsSession {
     let message = '';
     let matchWinnerId = null;
     let winReason = null;
+    const nextGroups = { ...this.groups };
 
     if (eightPotted) {
       const canLegallyPotEight = shooterGroupBefore !== null && remainingOwnBefore === 0;
@@ -444,22 +487,22 @@ class BilliardsSession {
       if (!foul && shooterGroupBefore === null && nonCuePotted.length > 0) {
         const assigned = getBallGroup(nonCuePotted[0]);
         if (assigned === 'solids' || assigned === 'stripes') {
-          this.groups[playerId] = assigned;
+          nextGroups[playerId] = assigned;
           if (opponent) {
-            this.groups[opponent.id] = assigned === 'solids' ? 'stripes' : 'solids';
+            nextGroups[opponent.id] = assigned === 'solids' ? 'stripes' : 'solids';
           }
         }
       }
 
-      const activeGroup = this.groups[playerId] || null;
+      const activeGroup = nextGroups[playerId] || null;
       const pottedOwn = nonCuePotted.some((id) =>
         activeGroup ? getBallGroup(id) === activeGroup : true
       );
 
       if (foul) {
-        const cue = this.balls.find((b) => b.id === 0);
+        const cue = ballsAfterShot.find((b) => b.id === 0);
         if (cue && cue.potted) {
-          const spot = findSafeCueSpot(this.balls);
+          const spot = findSafeCueSpot(ballsAfterShot);
           cue.x = spot.x;
           cue.y = spot.y;
           cue.potted = false;
@@ -478,21 +521,35 @@ class BilliardsSession {
       }
     }
 
-    const replayMs =
+    // İstemci animasyon süresi + sunucu tarafında +260ms güvenli bekleme payı
+    const animDurationMs =
       this.customReplayDelayMs !== null
         ? this.customReplayDelayMs
-        : Math.max(650, Math.min(3200, sim.frames.length * 42));
+        : Math.max(550, Math.min(3400, sim.frames.length * 28));
+    const serverHoldMs =
+      this.customReplayDelayMs !== null ? this.customReplayDelayMs : animDurationMs + 260;
 
+    this.shotCounter += 1;
     this.phase = 'shooting';
-    this.broadcastState();
-    this.broadcastEvent('shot_replay', {
+    // ÖNEMLİ: `this.balls` vuruş süresince BAŞLANGIÇ konumunda kalır, replay doğrudan state içinden gönderilir!
+    this.balls = ballsBeforeShot;
+    this.activeReplay = {
+      shotId: this.shotCounter,
       frames: sim.frames,
-      durationMs: replayMs,
+      durationMs: animDurationMs,
       pottedThisShot: sim.pottedThisShot,
-    });
+    };
+
+    this.broadcastState();
+    // Geriye dönük olay uyumu (testler ve dinleyiciler için)
+    this.broadcastEvent('shot_replay', this.activeReplay);
 
     this.schedule(() => {
+      this.balls = ballsAfterShot;
+      this.groups = nextGroups;
+      this.activeReplay = null;
       this.lastShotMessage = message;
+
       if (nextPhase === 'finished') {
         this.phase = 'finished';
         this.winnerId = matchWinnerId;
@@ -512,9 +569,13 @@ class BilliardsSession {
       } else {
         this.phase = nextPhase;
         this.currentTurnId = nextTurnId;
+        this.aimState = {
+          angle: computeDefaultAimAngle(this.balls, this.groups[nextTurnId] || null),
+          power: 0.65,
+        };
         this.broadcastState();
       }
-    }, replayMs);
+    }, serverHoldMs);
 
     return { ok: true };
   }
@@ -555,6 +616,8 @@ class BilliardsSession {
       isMyTurn:
         (this.phase === 'aiming' || this.phase === 'ball_in_hand') &&
         this.currentTurnId === playerId,
+      aimState: { ...this.aimState },
+      shotReplay: this.phase === 'shooting' ? this.activeReplay : null,
       lastShotMessage: this.lastShotMessage,
       balls: this.balls.map((b) => ({
         id: b.id,

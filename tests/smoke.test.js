@@ -251,7 +251,8 @@ async function runTests() {
     assert.strictEqual(ps1.state.phase, 'aiming');
 
     const shooter = ps1.state.isMyTurn ? c1 : c2;
-    const replayP = waitForEvent(c1, 'game:event');
+    const preShotCue = ps1.state.balls.find((b) => b.id === 0);
+    const shootingStateP = waitForState(c1, (s) => s.phase === 'shooting');
     const afterShotP = waitForState(
       c1,
       (s) => s.phase === 'aiming' || s.phase === 'ball_in_hand' || s.phase === 'finished'
@@ -264,14 +265,17 @@ async function runTests() {
     });
     assert.strictEqual(shootRes.ok, true);
 
-    const replayEvt = await replayP;
-    assert.strictEqual(replayEvt.type, 'shot_replay');
-    assert(replayEvt.data.frames.length > 5, 'Physics simulation must produce motion frames');
+    const shootingState = await shootingStateP;
+    assert(shootingState.shotReplay && shootingState.shotReplay.frames.length > 5, 'shotReplay must be embedded in shooting state');
+    const cueAtShotStart = shootingState.balls.find((b) => b.id === 0);
+    assert.strictEqual(cueAtShotStart.x, preShotCue.x, 'Balls must NOT jump to final positions before replay finishes');
 
     const afterShotState = await afterShotP;
     assert(['aiming', 'ball_in_hand', 'finished'].includes(afterShotState.phase));
+    assert.strictEqual(afterShotState.shotReplay, null);
+    assert(afterShotState.aimState && Number.isFinite(afterShotState.aimState.angle), 'aimState must be provided for cue rendering');
     console.log(
-      `✓ 8-Top Bilardo (2 oyuncu, 16 top, 2D fizik simülasyonu ${replayEvt.data.frames.length} kare & replay) doğrulandı`
+      `✓ 8-Top Bilardo (atomik shotReplay ${shootingState.shotReplay.frames.length} kare, sıfır ışınlanma & aimState) doğrulandı`
     );
 
     await emitAck(c1, 'room:leave');

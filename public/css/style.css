@@ -3552,9 +3552,10 @@ input {
 
 .pool-canvas-wrap {
   width: 100%;
-  aspect-ratio: 2 / 1;
+  aspect-ratio: 1012 / 562;
   border-radius: 14px;
   overflow: hidden;
+  background: #0c121d;
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
 }
 
