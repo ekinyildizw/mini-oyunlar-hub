@@ -164,6 +164,11 @@ function createAppServer(options = {}) {
       if (typeof ack === 'function') ack(result);
     });
 
+    socket.on('room:lobby_action', (payload, ack) => {
+      const result = roomManager.handleLobbyAction(socket, payload || {});
+      if (typeof ack === 'function') ack(result);
+    });
+
     socket.on('room:start_game', (_payload, ack) => {
       const result = roomManager.startRoomGame(socket);
       if (typeof ack === 'function') ack(result);

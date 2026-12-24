@@ -579,6 +579,106 @@
       `;
     }
 
+    if (game.coverStyle === 'codenames') {
+      return `
+        <div class="game-card-cover cover-neon-codenames">
+          <svg class="neon-cover-svg" viewBox="0 0 320 190" aria-hidden="true">
+            <defs>
+              <radialGradient id="cnGlow" cx="50%" cy="50%" r="60%">
+                <stop offset="0%" stop-color="#ef4444" stop-opacity="0.22" />
+                <stop offset="55%" stop-color="#3b82f6" stop-opacity="0.18" />
+                <stop offset="100%" stop-color="#0d121b" stop-opacity="0" />
+              </radialGradient>
+            </defs>
+            <rect width="320" height="190" fill="url(#cnGlow)" />
+            <g transform="translate(54, 30)">
+              <rect x="0" y="0" width="64" height="36" rx="8" fill="rgba(239,68,68,0.25)" stroke="#fb7185" stroke-width="2" />
+              <rect x="74" y="0" width="64" height="36" rx="8" fill="rgba(59,130,246,0.25)" stroke="#38bdf8" stroke-width="2" />
+              <rect x="148" y="0" width="64" height="36" rx="8" fill="rgba(148,163,184,0.12)" stroke="rgba(148,163,184,0.35)" stroke-width="1.5" />
+              <rect x="0" y="46" width="64" height="36" rx="8" fill="rgba(59,130,246,0.25)" stroke="#38bdf8" stroke-width="2" />
+              <rect x="74" y="46" width="64" height="36" rx="8" fill="#090d14" stroke="#f8fafc" stroke-width="2.2" />
+              <rect x="148" y="46" width="64" height="36" rx="8" fill="rgba(239,68,68,0.25)" stroke="#fb7185" stroke-width="2" />
+              <rect x="0" y="92" width="64" height="36" rx="8" fill="rgba(148,163,184,0.12)" stroke="rgba(148,163,184,0.35)" stroke-width="1.5" />
+              <rect x="74" y="92" width="64" height="36" rx="8" fill="rgba(239,68,68,0.25)" stroke="#fb7185" stroke-width="2" />
+              <rect x="148" y="92" width="64" height="36" rx="8" fill="rgba(59,130,246,0.25)" stroke="#38bdf8" stroke-width="2" />
+              <text x="32" y="23" text-anchor="middle" fill="#fecdd3" font-size="11" font-weight="800" font-family="Plus Jakarta Sans, sans-serif">DENİZ</text>
+              <text x="106" y="23" text-anchor="middle" fill="#bae6fd" font-size="11" font-weight="800" font-family="Plus Jakarta Sans, sans-serif">KULE</text>
+              <text x="180" y="23" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="700" font-family="Plus Jakarta Sans, sans-serif">SAAT</text>
+              <text x="32" y="69" text-anchor="middle" fill="#bae6fd" font-size="11" font-weight="800" font-family="Plus Jakarta Sans, sans-serif">ROKET</text>
+              <text x="106" y="70" text-anchor="middle" fill="#f8fafc" font-size="16" font-weight="800">💀</text>
+              <text x="180" y="69" text-anchor="middle" fill="#fecdd3" font-size="11" font-weight="800" font-family="Plus Jakarta Sans, sans-serif">GÖLGE</text>
+              <text x="32" y="115" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="700" font-family="Plus Jakarta Sans, sans-serif">AYNA</text>
+              <text x="106" y="115" text-anchor="middle" fill="#fecdd3" font-size="11" font-weight="800" font-family="Plus Jakarta Sans, sans-serif">ŞİFRE</text>
+              <text x="180" y="115" text-anchor="middle" fill="#bae6fd" font-size="11" font-weight="800" font-family="Plus Jakarta Sans, sans-serif">AJAN</text>
+            </g>
+          </svg>
+          <span class="cover-badge badge badge-active">${escapeHtml(game.badge || 'Aktif')}</span>
+        </div>
+      `;
+    }
+
+    if (game.coverStyle === 'pool') {
+      return `
+        <div class="game-card-cover cover-neon-pool">
+          <svg class="neon-cover-svg" viewBox="0 0 320 190" aria-hidden="true">
+            <defs>
+              <radialGradient id="poolGlow" cx="50%" cy="50%" r="55%">
+                <stop offset="0%" stop-color="#10b981" stop-opacity="0.34" />
+                <stop offset="65%" stop-color="#0f766e" stop-opacity="0.16" />
+                <stop offset="100%" stop-color="#0d121b" stop-opacity="0" />
+              </radialGradient>
+            </defs>
+            <rect width="320" height="190" fill="url(#poolGlow)" />
+            <rect x="28" y="26" width="264" height="138" rx="18" fill="#093831" stroke="#38bdf8" stroke-width="2.5" />
+            <circle cx="38" cy="36" r="10" fill="#060a10" />
+            <circle cx="282" cy="36" r="10" fill="#060a10" />
+            <circle cx="38" cy="154" r="10" fill="#060a10" />
+            <circle cx="282" cy="154" r="10" fill="#060a10" />
+            <line x1="62" y1="126" x2="145" y2="96" stroke="#38bdf8" stroke-width="2" stroke-dasharray="6 5" opacity="0.8" />
+            <line x1="20" y1="142" x2="88" y2="117" stroke="#f59e0b" stroke-width="6" stroke-linecap="round" />
+            <circle cx="104" cy="111" r="14" fill="#f8fafc" />
+            <circle cx="176" cy="95" r="24" fill="#0f172a" stroke="#a855f7" stroke-width="2.5" />
+            <circle cx="176" cy="95" r="11" fill="#f8fafc" />
+            <text x="176" y="100" text-anchor="middle" fill="#0f172a" font-size="14" font-weight="800" font-family="Plus Jakarta Sans, sans-serif">8</text>
+            <circle cx="222" cy="76" r="13" fill="#ef4444" />
+            <circle cx="224" cy="116" r="13" fill="#facc15" />
+          </svg>
+          <span class="cover-badge badge badge-active">${escapeHtml(game.badge || 'Aktif')}</span>
+        </div>
+      `;
+    }
+
+    if (game.coverStyle === 'uno') {
+      return `
+        <div class="game-card-cover cover-neon-uno">
+          <svg class="neon-cover-svg" viewBox="0 0 320 190" aria-hidden="true">
+            <defs>
+              <radialGradient id="unoGlow" cx="50%" cy="50%" r="55%">
+                <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.28" />
+                <stop offset="55%" stop-color="#ec4899" stop-opacity="0.16" />
+                <stop offset="100%" stop-color="#0d121b" stop-opacity="0" />
+              </radialGradient>
+            </defs>
+            <rect width="320" height="190" fill="url(#unoGlow)" />
+            <g transform="translate(88, 36) rotate(-14)">
+              <rect x="0" y="0" width="70" height="106" rx="12" fill="#dc2626" stroke="#fecaca" stroke-width="2.5" />
+              <text x="35" y="64" text-anchor="middle" fill="#ffffff" font-size="30" font-weight="800" font-family="Plus Jakarta Sans, sans-serif">+2</text>
+            </g>
+            <g transform="translate(154, 24) rotate(14)">
+              <rect x="0" y="0" width="70" height="106" rx="12" fill="#2563eb" stroke="#bfdbfe" stroke-width="2.5" />
+              <text x="35" y="64" text-anchor="middle" fill="#ffffff" font-size="28" font-weight="800">🔄</text>
+            </g>
+            <g transform="translate(122, 30)">
+              <rect x="0" y="0" width="76" height="114" rx="13" fill="#0f172a" stroke="#facc15" stroke-width="3" />
+              <ellipse cx="38" cy="57" rx="28" ry="40" fill="rgba(250,204,21,0.15)" stroke="#38bdf8" stroke-width="2" transform="rotate(-18 38 57)" />
+              <text x="38" y="67" text-anchor="middle" fill="#fef08a" font-size="28" font-weight="800" font-family="Plus Jakarta Sans, sans-serif">+4</text>
+            </g>
+          </svg>
+          <span class="cover-badge badge badge-active">${escapeHtml(game.badge || 'Aktif')}</span>
+        </div>
+      `;
+    }
+
     return `
       <div class="game-card-top">
         <div class="game-card-icon" aria-hidden="true">${escapeHtml(game.icon || '🎮')}</div>
@@ -686,6 +786,14 @@
   }
 
   // Parti Oyunu Lobi Ayarları Paneli (Kelime Bombası & Modern İsim-Şehir)
+  function sendLobbyAction(type, payload) {
+    socket.emit('room:lobby_action', { type, payload }, (res) => {
+      if (res && !res.ok && res.error) {
+        showToast(res.error, 'error');
+      }
+    });
+  }
+
   function sendSettingsPatch(patch) {
     socket.emit('room:update_settings', patch, (res) => {
       if (res && !res.ok && res.error) {
@@ -931,6 +1039,185 @@
           sendSettingsPatch({ targetScore: Number(btn.getAttribute('data-is-target')) });
         });
       });
+      return;
+    }
+
+    if (room.gameId === 'codenames') {
+      const redPlayers = room.players.filter((p) => p.team === 'red');
+      const bluePlayers = room.players.filter((p) => p.team === 'blue');
+      const me = room.players.find((p) => p.id === socket.id) || { team: 'red', role: 'operative' };
+      const timerLabel = s.turnDurationSec === 0 ? 'Sınırsız' : `${s.turnDurationSec} sn`;
+
+      const renderTeamColumn = (teamId, title, members) => {
+        const hasSpy = members.some((p) => p.role === 'spymaster');
+        const isMyTeam = me.team === teamId;
+        return `
+          <div class="cn-lobby-team is-${teamId}">
+            <div class="cn-lobby-team-head">
+              <strong>${title}</strong>
+              <span class="badge badge-soon">${members.length} Oyuncu</span>
+            </div>
+            <div class="cn-lobby-members">
+              ${
+                members.length > 0
+                  ? members
+                      .map(
+                        (p) => `
+                          <div class="cn-lobby-member">
+                            ${window.TudyAvatars.renderAvatarHtml(p.avatar, p.frameColor, 'xs')}
+                            <span>${escapeHtml(p.nickname)}${p.id === socket.id ? ' (Sen)' : ''}</span>
+                            <span class="cn-role-tag ${p.role === 'spymaster' ? 'is-spy' : ''}">
+                              ${p.role === 'spymaster' ? '👁️ Spymaster' : '🕵️ Ajan'}
+                            </span>
+                          </div>
+                        `
+                      )
+                      .join('')
+                  : '<span class="small-text muted-text">Henüz oyuncu yok</span>'
+              }
+            </div>
+            <div class="cn-lobby-join-btns">
+              <button
+                type="button"
+                class="pill-choice-btn ${isMyTeam && me.role === 'spymaster' ? 'is-selected' : ''}"
+                data-cn-team="${teamId}"
+                data-cn-role="spymaster"
+                ${hasSpy && !(isMyTeam && me.role === 'spymaster') ? 'disabled' : ''}
+              >
+                👁️ Spymaster Ol
+              </button>
+              <button
+                type="button"
+                class="pill-choice-btn ${isMyTeam && me.role === 'operative' ? 'is-selected' : ''}"
+                data-cn-team="${teamId}"
+                data-cn-role="operative"
+              >
+                🕵️ Ajan Ol
+              </button>
+            </div>
+          </div>
+        `;
+      };
+
+      panel.innerHTML = `
+        <div class="settings-head">
+          <strong>Takımlar ve Roller</strong>
+          ${
+            isHost
+              ? '<button type="button" id="cn-randomize-btn" class="btn btn-secondary btn-sm">🎲 Rastgele Dağıt</button>'
+              : `<span class="small-text muted-text">Tur Süresi: ${timerLabel}</span>`
+          }
+        </div>
+
+        <div class="cn-lobby-teams-grid">
+          ${renderTeamColumn('red', '🔴 Kırmızı Takım', redPlayers)}
+          ${renderTeamColumn('blue', '🔵 Mavi Takım', bluePlayers)}
+        </div>
+
+        ${
+          isHost
+            ? `
+              <div class="setting-group mt-md">
+                <span class="setting-label">Tur Süresi</span>
+                <div class="pill-choice-row">
+                  ${cfg.turnTimers
+                    .map(
+                      (tm) => `
+                        <button type="button" class="pill-choice-btn ${tm.value === s.turnDurationSec ? 'is-selected' : ''}" data-cn-timer="${tm.value}">
+                          ${escapeHtml(tm.label)}
+                        </button>
+                      `
+                    )
+                    .join('')}
+                </div>
+              </div>
+            `
+            : ''
+        }
+      `;
+
+      panel.querySelectorAll('[data-cn-team]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          sendLobbyAction('set_team_role', {
+            team: btn.getAttribute('data-cn-team'),
+            role: btn.getAttribute('data-cn-role'),
+          });
+        });
+      });
+
+      const randBtn = panel.querySelector('#cn-randomize-btn');
+      if (randBtn) {
+        randBtn.addEventListener('click', () => sendLobbyAction('randomize_teams', {}));
+      }
+
+      panel.querySelectorAll('[data-cn-timer]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          sendSettingsPatch({ turnDurationSec: Number(btn.getAttribute('data-cn-timer')) });
+        });
+      });
+      return;
+    }
+
+    if (room.gameId === 'uno') {
+      if (!isHost) {
+        panel.innerHTML = `
+          <div class="settings-head">
+            <strong>Oda Ayarları</strong>
+            <span class="small-text muted-text">Kurucu belirliyor</span>
+          </div>
+          <div class="settings-summary-chips">
+            <span class="setting-chip">Başlangıç: <strong>${s.initialHandSize || 7} Kart</strong></span>
+            <span class="setting-chip">+2 / +4 Ekleme: <strong>${s.allowStacking ? 'Açık' : 'Kapalı'}</strong></span>
+          </div>
+        `;
+        return;
+      }
+
+      panel.innerHTML = `
+        <div class="settings-head">
+          <strong>Oda Ayarları</strong>
+          <span class="badge badge-active">Kurucu</span>
+        </div>
+
+        <div class="setting-group">
+          <span class="setting-label">Başlangıç Kart Sayısı</span>
+          <div class="pill-choice-row">
+            ${cfg.handSizeOptions
+              .map(
+                (opt) => `
+                  <button type="button" class="pill-choice-btn ${opt.value === s.initialHandSize ? 'is-selected' : ''}" data-uno-hand="${opt.value}">
+                    ${escapeHtml(opt.label)}
+                  </button>
+                `
+              )
+              .join('')}
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <span class="setting-label">+2 / +4 Üst Üste Ekleme (Stacking)</span>
+          <div class="pill-choice-row">
+            <button type="button" class="pill-choice-btn ${s.allowStacking ? 'is-selected' : ''}" data-uno-stack="true">
+              Açık (Eğlenceli)
+            </button>
+            <button type="button" class="pill-choice-btn ${!s.allowStacking ? 'is-selected' : ''}" data-uno-stack="false">
+              Kapalı (Klasik)
+            </button>
+          </div>
+        </div>
+      `;
+
+      panel.querySelectorAll('[data-uno-hand]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          sendSettingsPatch({ initialHandSize: Number(btn.getAttribute('data-uno-hand')) });
+        });
+      });
+
+      panel.querySelectorAll('[data-uno-stack]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          sendSettingsPatch({ allowStacking: btn.getAttribute('data-uno-stack') === 'true' });
+        });
+      });
     }
   }
 
@@ -1008,11 +1295,11 @@
       if (isHost) {
         els.waitingStartBtn.classList.remove('hidden');
         els.waitingHostNote.classList.add('hidden');
-        const canStart = room.players.length >= room.minPlayers;
+        const canStart = Boolean(room.canStart);
         els.waitingStartBtn.disabled = !canStart;
         els.waitingStartBtn.textContent = canStart
           ? `Oyunu Başlat (${room.players.length} Oyuncu)`
-          : `Başlamak için en az ${room.minPlayers} oyuncu gerekli`;
+          : room.startError || `Başlamak için en az ${room.minPlayers} oyuncu gerekli`;
       } else {
         els.waitingStartBtn.classList.add('hidden');
         els.waitingHostNote.classList.remove('hidden');

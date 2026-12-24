@@ -4,13 +4,16 @@ const rpsGame = require('./rps');
 const xoxGame = require('./xox');
 const wordBombGame = require('./word-bomb');
 const isimSehirGame = require('./isim-sehir');
+const codenamesGame = require('./codenames');
+const poolGame = require('./pool');
+const unoGame = require('./uno');
 
 // Mevcut kapak görsellerini aktif oyun meta bilgilerine bağla
 rpsGame.meta.thumbnail = '/assets/thumbnails/rps.webp';
 xoxGame.meta.thumbnail = '/assets/thumbnails/xox.webp';
 
 /**
- * Aktif oyun modülleri.
+ * Aktif oyun modülleri (7 aktif oyun).
  * Yeni bir oyun eklemek için:
  * 1. `games/<oyunAdi>.js` dosyasını oluştur (`meta` ve `createSession` export etsin).
  * 2. Aşağıdaki `ACTIVE_GAMES` haritasına ekle.
@@ -21,6 +24,9 @@ const ACTIVE_GAMES = {
   [xoxGame.meta.id]: xoxGame,
   [wordBombGame.meta.id]: wordBombGame,
   [isimSehirGame.meta.id]: isimSehirGame,
+  [codenamesGame.meta.id]: codenamesGame,
+  [poolGame.meta.id]: poolGame,
+  [unoGame.meta.id]: unoGame,
 };
 
 /**

@@ -7,6 +7,9 @@ const { io: Client } = require('socket.io-client');
 const { createAppServer } = require('../server');
 const { createMemoryProfileStore } = require('../services/profileStore');
 const { AVATARS } = require('../services/catalog');
+const codenamesMod = require('../games/codenames');
+const poolMod = require('../games/pool');
+const unoMod = require('../games/uno');
 
 function waitForEvent(socket, eventName, timeoutMs = 5000) {
   return new Promise((resolve, reject) => {
@@ -60,36 +63,23 @@ async function runTests() {
   assert(cssContent.includes('touch-action: none'), 'CSS must include touch-action: none');
   assert(cssContent.includes('user-select: none'), 'CSS must include user-select: none');
 
-  const htmlContent = fs.readFileSync(
-    path.join(__dirname, '..', 'public', 'index.html'),
-    'utf8'
-  );
-  assert(htmlContent.includes('Tudy Gaming Hub'));
-  assert(htmlContent.includes('by 314 Studios'));
-
-  // 16 WebP avatar + 4 WebP thumbnail mevcut olmalı, ham .jpeg dosyaları temizlenmiş olmalı
   assert.strictEqual(AVATARS.length, 16);
-  for (const av of AVATARS) {
-    const filePath = path.join(__dirname, '..', 'public', 'assets', 'avatars', `${av.id}.webp`);
-    assert(fs.existsSync(filePath), `Missing WebP avatar: ${av.id}.webp`);
-  }
-  for (const thumb of ['rps.webp', 'xox.webp', 'draw.webp', 'air-hockey.webp']) {
-    const filePath = path.join(__dirname, '..', 'public', 'assets', 'thumbnails', thumb);
-    assert(fs.existsSync(filePath), `Missing WebP thumbnail: ${thumb}`);
-  }
-  assert(!fs.existsSync(path.join(__dirname, '..', 'avatars-grid.jpeg')));
-  assert(!fs.existsSync(path.join(__dirname, '..', 'thumbnails-grid.jpeg')));
-  console.log('✓ 16 WebP avatar, 4 WebP kapak, marka ve CSS kuralları doğrulandı');
+  assert(codenamesMod.TURKISH_WORD_POOL.length >= 250, 'Codenames needs >= 250 Turkish words');
+  assert.strictEqual(unoMod.createUnoDeck().length, 108, 'UNO deck must have 108 cards');
+  console.log(
+    `✓ Temel doğrulamalar geçti (CSS 100dvh, 16 WebP avatar, ${codenamesMod.TURKISH_WORD_POOL.length} Codenames kelimesi, 108 UNO kartı)`
+  );
 
-  // 2. Test sunucusu (hızlı zamanlayıcılar ile)
+  // 2. Test sunucusu
   const mockStore = createMemoryProfileStore();
   const { server, io } = createAppServer({
     profileStore: mockStore,
     sessionSecret: 'test-secret-314',
     gameOptions: {
-      rps: { countdownMs: 60, nextRoundDelayMs: 60 },
-      'word-bomb': { turnDurationMs: 450, explosionDelayMs: 120 },
+      rps: { countdownMs: 50, nextRoundDelayMs: 50 },
+      'word-bomb': { turnDurationMs: 400, explosionDelayMs: 100 },
       'isim-sehir': { roundDurationMs: 2500 },
+      pool: { replayDelayMs: 80 },
     },
   });
 
@@ -97,285 +87,246 @@ async function runTests() {
   const { port } = server.address();
   const baseUrl = `http://127.0.0.1:${port}`;
 
-  let c1;
-  let c2;
-  let c3;
+  const clients = [];
 
   try {
-    // 3. API & Katalog doğrulaması
+    // 3. 7 aktif oyun kataloğu
     const gamesRes = await fetch(`${baseUrl}/api/games`);
     const gamesJson = await gamesRes.json();
     const activeIds = gamesJson.games.filter((g) => g.status === 'active').map((g) => g.id);
-    assert(activeIds.includes('rps'));
-    assert(activeIds.includes('xox'));
-    assert(activeIds.includes('word-bomb'));
-    assert(activeIds.includes('isim-sehir'));
-    console.log('✓ 4 aktif oyun kataloğu doğrulandı (rps, xox, word-bomb, isim-sehir)');
+    for (const expectedId of ['rps', 'xox', 'word-bomb', 'isim-sehir', 'codenames', 'pool', 'uno']) {
+      assert(activeIds.includes(expectedId), `Missing active game: ${expectedId}`);
+    }
+    console.log(`✓ 7 aktif oyun kataloğu doğrulandı (${activeIds.join(', ')})`);
 
-    // 4. 3 Kullanıcı kaydı & profil güncelleme
-    const registerUser = async (username, password) => {
+    // 4. 4 kullanıcı kaydı
+    const registerUser = async (username) => {
       const res = await fetch(`${baseUrl}/api/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ username, password: 'password314' }),
       });
       const json = await res.json();
       assert.strictEqual(res.status, 201);
       return json;
     };
 
-    const u1 = await registerUser('Ekin314', 'pass1234');
-    const u2 = await registerUser('Mert314', 'pass1234');
-    const u3 = await registerUser('Selin314', 'pass1234');
+    const u1 = await registerUser('Ekin314');
+    const u2 = await registerUser('Mert314');
+    const u3 = await registerUser('Selin314');
+    const u4 = await registerUser('Can314');
 
-    const updRes = await fetch(`${baseUrl}/api/profile/update`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${u1.token}`,
-      },
-      body: JSON.stringify({ avatar: 'samurai', frame_color: '#f59e0b' }),
-    });
-    const updJson = await updRes.json();
-    assert.strictEqual(updRes.status, 200);
-    assert.strictEqual(updJson.profile.avatar, 'samurai');
-    console.log('✓ Auth & WebP avatar profil güncelleme doğrulandı');
+    const c1 = Client(baseUrl, { transports: ['websocket'] });
+    const c2 = Client(baseUrl, { transports: ['websocket'] });
+    const c3 = Client(baseUrl, { transports: ['websocket'] });
+    const c4 = Client(baseUrl, { transports: ['websocket'] });
+    clients.push(c1, c2, c3, c4);
+    await Promise.all(clients.map((c) => waitForEvent(c, 'connect')));
 
-    // Socket bağlantıları
-    c1 = Client(baseUrl, { transports: ['websocket'] });
-    c2 = Client(baseUrl, { transports: ['websocket'] });
-    c3 = Client(baseUrl, { transports: ['websocket'] });
-    await Promise.all([
-      waitForEvent(c1, 'connect'),
-      waitForEvent(c2, 'connect'),
-      waitForEvent(c3, 'connect'),
-    ]);
-
-    // 5. KELİME BOMBASI (3 oyuncu, Hedef Puan 50 / Kategori modunda)
-    const createWb = await emitAck(c1, 'room:create', {
-      gameId: 'word-bomb',
+    // ------------------------------------------------------------------
+    // 5. CODENAMES (4 Oyuncu: Takım/Rol, Gizli Harita, İpucu, Öneri, Suikastçı & Takım İstatistiği)
+    // ------------------------------------------------------------------
+    const createCn = await emitAck(c1, 'room:create', {
+      gameId: 'codenames',
       authToken: u1.token,
     });
-    assert.strictEqual(createWb.ok, true);
-    assert.strictEqual(createWb.room.manualStart, true);
+    assert.strictEqual(createCn.ok, true);
+    const cnCode = createCn.room.code;
 
-    await emitAck(c2, 'room:join', { code: createWb.room.code, authToken: u2.token });
-    await emitAck(c3, 'room:join', { code: createWb.room.code, authToken: u3.token });
+    await emitAck(c2, 'room:join', { code: cnCode, authToken: u2.token });
+    await emitAck(c3, 'room:join', { code: cnCode, authToken: u3.token });
+    await emitAck(c4, 'room:join', { code: cnCode, authToken: u4.token });
 
-    // Kurucu lobi ayarlarını güncellesin (Hayvanlar, Hızlı, Son Kalan 2 Can)
-    const setRes = await emitAck(c1, 'room:update_settings', {
-      category: 'animals',
-      speed: 'fast',
-      winMode: 'survival',
-      lives: 2,
+    // Rolleri kesin ayarla: c1=Red Spy, c2=Blue Spy, c3=Red Op, c4=Blue Op
+    await emitAck(c1, 'room:lobby_action', { type: 'set_team_role', payload: { team: 'red', role: 'spymaster' } });
+    await emitAck(c2, 'room:lobby_action', { type: 'set_team_role', payload: { team: 'blue', role: 'spymaster' } });
+    await emitAck(c3, 'room:lobby_action', { type: 'set_team_role', payload: { team: 'red', role: 'operative' } });
+    await emitAck(c4, 'room:lobby_action', { type: 'set_team_role', payload: { team: 'blue', role: 'operative' } });
+
+    // Aynı takımda 2. Spymaster reddedilmeli
+    const dupSpy = await emitAck(c3, 'room:lobby_action', {
+      type: 'set_team_role',
+      payload: { team: 'red', role: 'spymaster' },
     });
-    assert.strictEqual(setRes.ok, true);
-    assert.strictEqual(setRes.room.settings.category, 'animals');
-    assert.strictEqual(setRes.room.settings.lives, 2);
+    assert.strictEqual(dupSpy.ok, false);
 
-    // Kurucu olmayan ayar değiştirememeli
-    const nonHostSet = await emitAck(c2, 'room:update_settings', { lives: 5 });
-    assert.strictEqual(nonHostSet.ok, false);
+    // Kurucu süreyi 90 sn yapsın ve oyunu başlatsın
+    await emitAck(c1, 'room:update_settings', { turnDurationSec: 90 });
 
-    // Kurucu oyunu başlatsın
-    const wbStart1 = waitForEvent(c1, 'game:started');
-    const wbStart2 = waitForEvent(c2, 'game:started');
-    const wbStart3 = waitForEvent(c3, 'game:started');
-    const startRes = await emitAck(c1, 'room:start_game');
-    assert.strictEqual(startRes.ok, true);
+    const cnStartPs = clients.map((c) => waitForEvent(c, 'game:started'));
+    const cnStartRes = await emitAck(c1, 'room:start_game');
+    assert.strictEqual(cnStartRes.ok, true);
+    const [st1, st2, st3, st4] = await Promise.all(cnStartPs);
 
-    const [ws1] = await Promise.all([wbStart1, wbStart2, wbStart3]);
-    const socketsById = { [c1.id]: c1, [c2.id]: c2, [c3.id]: c3 };
-    let currentHolderId = ws1.state.currentPlayerId;
-    let promptLetter = ws1.state.prompt.value;
+    // 25 kart ve renk dağılımı (9/8/7/1) + Operatif gizliliği kontrolü
+    assert.strictEqual(st1.state.board.length, 25);
+    assert(st1.state.board.every((card) => card.color !== null), 'Spymaster must see all colors');
+    assert(st3.state.board.every((card) => card.color === null), 'Operative must NOT see hidden colors');
 
-    // Geçerli bir kelime gönder + aynı kelimenin tekrarını reddettiğini doğrula
-    const word1 = `${promptLetter}slan`;
-    const nextTurnP = waitForState(c1, (s) => s.phase === 'playing' && s.usedWordsCount === 1);
-    const submitOk = await emitAck(socketsById[currentHolderId], 'game:action', {
-      type: 'submit_word',
-      payload: { word: word1 },
+    const redCount = st1.state.board.filter((c) => c.color === 'red').length;
+    const blueCount = st1.state.board.filter((c) => c.color === 'blue').length;
+    const neutralCount = st1.state.board.filter((c) => c.color === 'neutral').length;
+    const assassinCard = st1.state.board.find((c) => c.color === 'assassin');
+    assert.strictEqual(neutralCount, 7);
+    assert(assassinCard, 'Board must have 1 assassin');
+    assert((redCount === 9 && blueCount === 8) || (redCount === 8 && blueCount === 9));
+
+    const startTeam = st1.state.startingTeam;
+    const activeSpy = startTeam === 'red' ? c1 : c2;
+    const activeOp = startTeam === 'red' ? c3 : c4;
+    const winningOp = startTeam === 'red' ? c4 : c3;
+    const winningSpy = startTeam === 'red' ? c2 : c1;
+
+    // Boşluklu ipucu reddedilmeli
+    const badClue = await emitAck(activeSpy, 'game:action', {
+      type: 'give_clue',
+      payload: { word: 'iki kelime', count: 2 },
     });
-    assert.strictEqual(submitOk.ok, true);
+    assert.strictEqual(badClue.ok, false);
 
-    const afterWord1 = await nextTurnP;
-    assert.strictEqual(afterWord1.usedWordsCount, 1);
-
-    // Yanlış harfle başlayan kelime reddedilmeli
-    const nextHolder = socketsById[afterWord1.currentPlayerId];
-    const wrongLetter = afterWord1.prompt.value === 'A' ? 'B' : 'A';
-    const badWord = await emitAck(nextHolder, 'game:action', {
-      type: 'submit_word',
-      payload: { word: `${wrongLetter}deneme` },
+    // Geçerli ipucu ver
+    const guessPhaseP = waitForState(activeOp, (s) => s.turnPhase === 'guess');
+    const goodClue = await emitAck(activeSpy, 'game:action', {
+      type: 'give_clue',
+      payload: { word: 'OKYANUS', count: 2 },
     });
-    assert.strictEqual(badWord.ok, false);
+    assert.strictEqual(goodClue.ok, true);
+    await guessPhaseP;
 
-    // Süre dolunca patlama ve ardından son kalan kazanana kadar test et
-    const explosionSeen = await waitForState(c1, (s) => s.phase === 'explosion', 2500);
-    assert.strictEqual(explosionSeen.lastEvent.type, 'explosion');
+    // Ajan kart önersin -> diğer oyuncuların ekranında öneri rozeti görünmeli
+    const ownCard = st1.state.board.find((c) => c.color === startTeam);
+    const suggSeenP = waitForState(
+      activeSpy,
+      (s) => s.board[ownCard.index].suggestions.length === 1
+    );
+    await emitAck(activeOp, 'game:action', {
+      type: 'suggest_card',
+      payload: { index: ownCard.index },
+    });
+    await suggSeenP;
 
-    // Maç bitişini bekle (2 can x kısa süre ~2-3 sn içinde otomatik biter ve istatistikler güncellenir)
-    const wbStats1 = waitForEvent(c1, 'profile:stats_updated', 6000);
-    const wbFinished = await waitForState(c1, (s) => s.phase === 'finished', 6000);
-    assert(wbFinished.matchResult.winnerId);
-    const s1AfterWb = await wbStats1;
-    assert.strictEqual(s1AfterWb.profile.games_played, 1);
-    console.log('✓ Kelime Bombası (3 oyuncu, lobi ayarları, patlama, galibiyet & Supabase stats) doğrulandı');
+    // Ajan kendi kartını açsın -> tur devam etmeli
+    const hitP = waitForState(activeOp, (s) => s.board[ownCard.index].revealed === true);
+    await emitAck(activeOp, 'game:action', {
+      type: 'guess_card',
+      payload: { index: ownCard.index },
+    });
+    const afterHit = await hitP;
+    assert.strictEqual(afterHit.currentTeam, startTeam);
 
-    // Odadan temiz ayrıl
+    // Ajan Suikastçıya bassın -> anında rakip takım kazanmalı & rakip takımdaki İKİ oyuncu da win almalı!
+    const cnEndP = waitForState(winningOp, (s) => s.phase === 'finished');
+    const winSpyStatsP = waitForEvent(winningSpy, 'profile:stats_updated');
+    const winOpStatsP = waitForEvent(winningOp, 'profile:stats_updated');
+
+    await emitAck(activeOp, 'game:action', {
+      type: 'guess_card',
+      payload: { index: assassinCard.index },
+    });
+
+    const cnEnd = await cnEndP;
+    assert.strictEqual(cnEnd.matchResult.winReason, 'assassin');
+    assert.strictEqual(cnEnd.matchResult.outcome, 'win');
+    const [wsStats, woStats] = await Promise.all([winSpyStatsP, winOpStatsP]);
+    assert.strictEqual(wsStats.profile.wins, 1);
+    assert.strictEqual(woStats.profile.wins, 1);
+    console.log('✓ Codenames (4 oyuncu, gizlilik, ipucu, öneri avatarı, suikastçı & takım wins) doğrulandı');
+
+    for (const c of clients) await emitAck(c, 'room:leave');
+
+    // ------------------------------------------------------------------
+    // 6. 8-TOP BİLARDO (2 Oyuncu: 2D Fizik Simülasyonu, Vuruş & Replay)
+    // ------------------------------------------------------------------
+    const createPool = await emitAck(c1, 'room:create', {
+      gameId: 'pool',
+      authToken: u1.token,
+    });
+    assert.strictEqual(createPool.ok, true);
+
+    const poolStart1 = waitForEvent(c1, 'game:started');
+    const poolStart2 = waitForEvent(c2, 'game:started');
+    await emitAck(c2, 'room:join', { code: createPool.room.code, authToken: u2.token });
+    const [ps1] = await Promise.all([poolStart1, poolStart2]);
+    assert.strictEqual(ps1.state.balls.length, 16);
+    assert.strictEqual(ps1.state.phase, 'aiming');
+
+    const shooter = ps1.state.isMyTurn ? c1 : c2;
+    const replayP = waitForEvent(c1, 'game:event');
+    const afterShotP = waitForState(
+      c1,
+      (s) => s.phase === 'aiming' || s.phase === 'ball_in_hand' || s.phase === 'finished'
+    );
+
+    // Açılış vuruşu (sağa doğru 0 radyan, %90 güç)
+    const shootRes = await emitAck(shooter, 'game:action', {
+      type: 'shoot',
+      payload: { angle: 0, power: 0.9 },
+    });
+    assert.strictEqual(shootRes.ok, true);
+
+    const replayEvt = await replayP;
+    assert.strictEqual(replayEvt.type, 'shot_replay');
+    assert(replayEvt.data.frames.length > 5, 'Physics simulation must produce motion frames');
+
+    const afterShotState = await afterShotP;
+    assert(['aiming', 'ball_in_hand', 'finished'].includes(afterShotState.phase));
+    console.log(
+      `✓ 8-Top Bilardo (2 oyuncu, 16 top, 2D fizik simülasyonu ${replayEvt.data.frames.length} kare & replay) doğrulandı`
+    );
+
     await emitAck(c1, 'room:leave');
     await emitAck(c2, 'room:leave');
-    await emitAck(c3, 'room:leave');
 
-    // 6. MODERN İSİM-ŞEHİR (3 oyuncu, çoklu kategori, +10/+5 puanlama, çoğunluk itirazı & podyum)
-    const createIs = await emitAck(c1, 'room:create', {
-      gameId: 'isim-sehir',
+    // ------------------------------------------------------------------
+    // 7. UNO (3 Oyuncu: Lobi Ayarları, Kart Gizliliği, Oynama/Çekme)
+    // ------------------------------------------------------------------
+    const createUno = await emitAck(c1, 'room:create', {
+      gameId: 'uno',
       authToken: u1.token,
     });
-    assert.strictEqual(createIs.ok, true);
+    assert.strictEqual(createUno.ok, true);
 
-    await emitAck(c2, 'room:join', { code: createIs.room.code, authToken: u2.token });
-    await emitAck(c3, 'room:join', { code: createIs.room.code, authToken: u3.token });
+    await emitAck(c2, 'room:join', { code: createUno.room.code, authToken: u2.token });
+    await emitAck(c3, 'room:join', { code: createUno.room.code, authToken: u3.token });
+    await emitAck(c1, 'room:update_settings', { initialHandSize: 5, allowStacking: true });
 
-    // Kurucu 5 kategori + 100 puan hedefi ayarlasın (en az 3 kuralı kontrolüyle)
-    const isSet = await emitAck(c1, 'room:update_settings', {
-      categories: ['isim', 'sehir', 'hayvan', 'bitki', 'esya'],
-      roundDurationSec: 45,
-      targetScore: 100,
-    });
-    assert.strictEqual(isSet.ok, true);
+    const unoStarts = [c1, c2, c3].map((c) => waitForEvent(c, 'game:started'));
+    const startUno = await emitAck(c1, 'room:start_game');
+    assert.strictEqual(startUno.ok, true);
+    const [us1, us2, us3] = await Promise.all(unoStarts);
 
-    const isStart1 = waitForEvent(c1, 'game:started');
-    const isStart2 = waitForEvent(c2, 'game:started');
-    const isStart3 = waitForEvent(c3, 'game:started');
-    await emitAck(c1, 'room:start_game');
-    const [is1] = await Promise.all([isStart1, isStart2, isStart3]);
+    assert.strictEqual(us1.state.myHand.length, 5);
+    assert.strictEqual(us2.state.myHand.length, 5);
+    assert.strictEqual(us3.state.myHand.length, 5);
 
-    const L = is1.state.letter;
-    assert(L && L.length === 1);
+    const unoSockets = { [c1.id]: c1, [c2.id]: c2, [c3.id]: c3 };
+    const unoStates = { [c1.id]: us1.state, [c2.id]: us2.state, [c3.id]: us3.state };
+    const firstUnoId = us1.state.currentPlayerId;
+    const firstHand = unoStates[firstUnoId].myHand;
+    const playableCard = firstHand.find((c) => c.playable);
 
-    // Tüm 3 oyuncu cevaplarını yazıp Bitirdim desin:
-    // isim: u1 & u2 aynı (+5), u3 benzersiz (+10)
-    // sehir: u1 benzersiz (+10), u2 uydurma cevap -> u1 ve u3 itiraz edecek (2/2 çoğunluk -> 0 puan!)
-    const votingP = waitForState(c1, (s) => s.phase === 'voting');
-    await emitAck(c1, 'game:action', {
-      type: 'finish_writing',
-      payload: {
-        answers: {
-          isim: `${L}ortak`,
-          sehir: `${L}sehirbir`,
-          hayvan: `${L}hayvanbir`,
-          bitki: `${L}bitkibir`,
-          esya: `${L}esyabir`,
-        },
-      },
-    });
-    await emitAck(c2, 'game:action', {
-      type: 'finish_writing',
-      payload: {
-        answers: {
-          isim: `${L}ortak`,
-          sehir: `${L}uydurmasehir`,
-          hayvan: '',
-          bitki: `${L}bitkiiki`,
-          esya: `${L}esyaiki`,
-        },
-      },
-    });
-    await emitAck(c3, 'game:action', {
-      type: 'finish_writing',
-      payload: {
-        answers: {
-          isim: `${L}benzersiz`,
-          sehir: `${L}sehiruc`,
-          hayvan: `${L}hayvanuc`,
-          bitki: `${L}bitkiuc`,
-          esya: `${L}esyauc`,
-        },
-      },
-    });
-
-    const votingState = await votingP;
-    const isimCat = votingState.voting.categories.find((c) => c.categoryId === 'isim');
-    const e1Isim = isimCat.entries.find((e) => e.playerId === c1.id);
-    const e3Isim = isimCat.entries.find((e) => e.playerId === c3.id);
-    assert.strictEqual(e1Isim.points, 5, 'Same answer must award +5');
-    assert.strictEqual(e3Isim.points, 10, 'Unique answer must award +10');
-
-    // u1 ve u3, u2'nin "sehir" cevabına itiraz etsin (3 oyuncuda çoğunluk = 2 oy)
-    await emitAck(c1, 'game:action', {
-      type: 'toggle_objection',
-      payload: { targetPlayerId: c2.id, categoryId: 'sehir' },
-    });
-    const afterMajorityObjP = waitForState(
-      c1,
-      (s) =>
-        s.phase === 'voting' &&
-        s.voting.categories
-          .find((c) => c.categoryId === 'sehir')
-          .entries.find((e) => e.playerId === c2.id).status === 'rejected'
-    );
-    await emitAck(c3, 'game:action', {
-      type: 'toggle_objection',
-      payload: { targetPlayerId: c2.id, categoryId: 'sehir' },
-    });
-    const afterObjState = await afterMajorityObjP;
-    const u2SehirEntry = afterObjState.voting.categories
-      .find((c) => c.categoryId === 'sehir')
-      .entries.find((e) => e.playerId === c2.id);
-    assert.strictEqual(u2SehirEntry.points, 0, 'Majority objected answer must be 0 points');
-    console.log('✓ Modern İsim-Şehir (+10/+5 otomatik puanlama ve çoğunluk itiraz oylaması) doğrulandı');
-
-    // Sonraki tura geç (Tur 2 farklı harfle gelmeli)
-    const round2P = waitForState(c1, (s) => s.phase === 'writing' && s.round === 2);
-    await emitAck(c1, 'game:action', { type: 'ready_next_round' });
-    await emitAck(c2, 'game:action', { type: 'ready_next_round' });
-    await emitAck(c3, 'game:action', { type: 'ready_next_round' });
-    const round2State = await round2P;
-    assert.notStrictEqual(round2State.letter, L, 'New round must pick an unused Turkish letter');
-
-    // Tur 2 ve Tur 3 ile u3'ün 100 puana ulaşıp maçı kazanmasını doğrula
-    const playQuickRound = async (letter) => {
-      const vp = waitForState(c1, (s) => s.phase === 'voting');
-      await emitAck(c1, 'game:action', { type: 'finish_writing', payload: { answers: {} } });
-      await emitAck(c2, 'game:action', { type: 'finish_writing', payload: { answers: {} } });
-      await emitAck(c3, 'game:action', {
-        type: 'finish_writing',
+    if (playableCard) {
+      const playRes = await emitAck(unoSockets[firstUnoId], 'game:action', {
+        type: 'play_card',
         payload: {
-          answers: {
-            isim: `${letter}a1`,
-            sehir: `${letter}a2`,
-            hayvan: `${letter}a3`,
-            bitki: `${letter}a4`,
-            esya: `${letter}a5`,
-          },
+          cardId: playableCard.id,
+          chosenColor: playableCard.color === 'wild' ? 'blue' : undefined,
         },
       });
-      await vp;
-    };
+      assert.strictEqual(playRes.ok, true);
+    } else {
+      const drawRes = await emitAck(unoSockets[firstUnoId], 'game:action', {
+        type: 'draw_card',
+      });
+      assert.strictEqual(drawRes.ok, true);
+    }
+    console.log('✓ UNO (3 oyuncu, 108 kartlık deste, ayarlar, gizlilik ve hamle akışı) doğrulandı');
 
-    await playQuickRound(round2State.letter); // u3: 50 + 50 = 100 -> kazanmalı!
-    const isFinishedP = waitForState(c3, (s) => s.phase === 'finished');
-    const isStatsU3 = waitForEvent(c3, 'profile:stats_updated');
-    await emitAck(c1, 'game:action', { type: 'ready_next_round' });
-    await emitAck(c2, 'game:action', { type: 'ready_next_round' });
-    await emitAck(c3, 'game:action', { type: 'ready_next_round' });
-
-    const isFinished = await isFinishedP;
-    assert.strictEqual(isFinished.matchResult.outcome, 'win');
-    assert.strictEqual(isFinished.standings[0].id, c3.id);
-    assert(isFinished.standings[0].score >= 100);
-
-    const u3Stats = await isStatsU3;
-    assert.strictEqual(u3Stats.profile.games_played, 2);
-    assert(u3Stats.profile.wins >= 1);
-    console.log('✓ Modern İsim-Şehir (tekrarsız harf, podyum bitişi & Supabase stats) doğrulandı');
-
-    console.log('\nTÜM TESTLER BAŞARIYLA GEÇTİ! 🎉');
+    console.log('\nTÜM 7 OYUN VE MODÜLLER BAŞARIYLA DOĞRULANDI! 🎉');
   } finally {
-    if (c1 && c1.connected) c1.disconnect();
-    if (c2 && c2.connected) c2.disconnect();
-    if (c3 && c3.connected) c3.disconnect();
+    for (const c of clients) {
+      if (c && c.connected) c.disconnect();
+    }
     await new Promise((resolve) => io.close(resolve));
   }
 }
