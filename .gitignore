@@ -1,0 +1,25 @@
+# Bağımlılıklar
+node_modules/
+
+# Ortam değişkenleri
+.env
+.env.local
+.env.*.local
+
+# Loglar
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.log
+
+# İşletim sistemi ve IDE dosyaları
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Geçici ve test çıktıları
+coverage/
+tmp/

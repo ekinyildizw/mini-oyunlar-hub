@@ -1,0 +1,30 @@
+{
+  "name": "mini-oyunlar-hub",
+  "version": "1.0.0",
+  "description": "Arkadaşlarınla oda kodu üzerinden gerçek zamanlı oynayabileceğin modüler Mini Oyunlar web uygulaması",
+  "main": "server.js",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node tests/smoke.test.js"
+  },
+  "keywords": [
+    "mini-oyunlar",
+    "socket.io",
+    "express",
+    "multiplayer",
+    "tas-kagit-makas",
+    "realtime"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.1"
+  }
+}
