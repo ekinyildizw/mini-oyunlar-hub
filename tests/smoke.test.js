@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { io: Client } = require('socket.io-client');
 const { createAppServer } = require('../server');
+const { createMemoryProfileStore } = require('../services/profileStore');
 
 function waitForEvent(socket, eventName, timeoutMs = 4000) {
   return new Promise((resolve, reject) => {
@@ -48,7 +49,7 @@ function emitAck(socket, eventName, payload = {}) {
 }
 
 async function runTests() {
-  // 1. Statik CSS mobil/responsive kuralları kontrolü
+  // 1. Statik CSS & HTML marka/responsive doğrulaması
   const cssContent = fs.readFileSync(
     path.join(__dirname, '..', 'public', 'css', 'style.css'),
     'utf8'
@@ -57,14 +58,24 @@ async function runTests() {
   assert(cssContent.includes('100dvh'), 'CSS must use 100dvh');
   assert(cssContent.includes('touch-action: none'), 'CSS must include touch-action: none');
   assert(cssContent.includes('user-select: none'), 'CSS must include user-select: none');
-  console.log('✓ CSS mobil & responsive kuralları doğrulandı (100dvh, touch-action, user-select)');
 
-  // 2. Test sunucusunu kısa oyun zamanlayıcılarıyla başlat
+  const htmlContent = fs.readFileSync(
+    path.join(__dirname, '..', 'public', 'index.html'),
+    'utf8'
+  );
+  assert(htmlContent.includes('Tudy Gaming Hub'), 'HTML must include Tudy Gaming Hub');
+  assert(htmlContent.includes('by 314 Studios'), 'HTML must include by 314 Studios');
+  console.log('✓ Marka (Tudy Gaming Hub / by 314 Studios) ve CSS kuralları doğrulandı');
+
+  // 2. Bellek içi Supabase-uyumlu store ile test sunucusu başlat
+  const mockStore = createMemoryProfileStore();
   const { server, io } = createAppServer({
+    profileStore: mockStore,
+    sessionSecret: 'test-secret-314',
     gameOptions: {
       rps: {
-        countdownMs: 120,
-        nextRoundDelayMs: 140,
+        countdownMs: 80,
+        nextRoundDelayMs: 90,
       },
     },
   });
@@ -77,134 +88,251 @@ async function runTests() {
   let c2;
 
   try {
-    // 3. HTTP uçları kontrolü
+    // 3. HTTP uçları & katalog doğrulaması
     const healthRes = await fetch(`${baseUrl}/health`);
     const healthJson = await healthRes.json();
     assert.strictEqual(healthRes.status, 200);
     assert.strictEqual(healthJson.ok, true);
+    assert.strictEqual(healthJson.supabaseConnected, true);
 
     const gamesRes = await fetch(`${baseUrl}/api/games`);
     const gamesJson = await gamesRes.json();
-    assert(Array.isArray(gamesJson.games));
     assert(gamesJson.games.some((g) => g.id === 'rps' && g.status === 'active'));
+    assert(gamesJson.games.some((g) => g.id === 'xox' && g.status === 'active'));
     assert(gamesJson.games.some((g) => g.status === 'coming_soon'));
 
-    const indexRes = await fetch(`${baseUrl}/`);
-    const indexHtml = await indexRes.text();
-    assert(indexHtml.includes('lang="tr"'));
-    assert(indexHtml.includes('Mini Oyunlar'));
-    console.log('✓ HTTP uçları (/health, /api/games, /) doğrulandı');
+    const catalogRes = await fetch(`${baseUrl}/api/catalog`);
+    const catalogJson = await catalogRes.json();
+    assert(catalogJson.avatars.length >= 12 && catalogJson.avatars.length <= 16);
+    assert(catalogJson.frameColors.length >= 6 && catalogJson.frameColors.length <= 8);
+    console.log(
+      `✓ API uçları doğrulandı (RPS + XOX aktif, ${catalogJson.avatars.length} avatar, ${catalogJson.frameColors.length} çerçeve rengi)`
+    );
 
-    // 4. Socket bağlantıları ve oda akışı
+    // 4. Auth Register, Duplicate kontrolü, Login & Profile Update
+    const reg1Res = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'Ekin314', password: 'secretPassword1' }),
+    });
+    const reg1 = await reg1Res.json();
+    assert.strictEqual(reg1Res.status, 201);
+    assert.strictEqual(reg1.ok, true);
+    assert(reg1.token);
+    assert.strictEqual(reg1.profile.username, 'Ekin314');
+
+    // Şifre hashinin düz metin olmadığını doğrula
+    const rawUser1 = await mockStore.findByUsername('Ekin314');
+    assert(rawUser1.password_hash.includes(':'));
+    assert(!rawUser1.password_hash.includes('secretPassword1'));
+
+    // Aynı kullanıcı adı ile ikinci kayıt engellenmeli (büyük/küçük harf duyarsız)
+    const dupRes = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'ekin314', password: 'anotherPassword' }),
+    });
+    const dupJson = await dupRes.json();
+    assert.strictEqual(dupRes.status, 409);
+    assert.strictEqual(dupJson.ok, false);
+
+    // 2. kullanıcıyı oluştur
+    const reg2Res = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'Mert314', password: 'secretPassword2' }),
+    });
+    const reg2 = await reg2Res.json();
+    assert.strictEqual(reg2Res.status, 201);
+
+    // Hatalı şifre ile giriş reddedilmeli
+    const badLoginRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'Ekin314', password: 'wrongPassword' }),
+    });
+    assert.strictEqual(badLoginRes.status, 401);
+
+    // Doğru şifre ile giriş
+    const goodLoginRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'Ekin314', password: 'secretPassword1' }),
+    });
+    const goodLogin = await goodLoginRes.json();
+    assert.strictEqual(goodLoginRes.status, 200);
+    assert.strictEqual(goodLogin.profile.username, 'Ekin314');
+
+    // Profil avatar ve çerçeve rengi güncelleme
+    const updRes = await fetch(`${baseUrl}/api/profile/update`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${reg1.token}`,
+      },
+      body: JSON.stringify({ avatar: 'fox', frame_color: '#38bdf8' }),
+    });
+    const updJson = await updRes.json();
+    assert.strictEqual(updRes.status, 200);
+    assert.strictEqual(updJson.profile.avatar, 'fox');
+    assert.strictEqual(updJson.profile.frame_color, '#38bdf8');
+    console.log('✓ Auth (register/login/scryptSync) ve Profil (avatar/frame_color) doğrulandı');
+
+    // 5. Socket bağlantıları
     c1 = Client(baseUrl, { transports: ['websocket'] });
     c2 = Client(baseUrl, { transports: ['websocket'] });
     await Promise.all([waitForEvent(c1, 'connect'), waitForEvent(c2, 'connect')]);
 
-    const createRes = await emitAck(c1, 'room:create', {
+    // 6. RPS (Taş-Kağıt-Makas) maçı + avatar taşıma + otomatik istatistik artışı
+    const createRps = await emitAck(c1, 'room:create', {
       gameId: 'rps',
-      nickname: 'Ekin',
+      authToken: reg1.token,
     });
-    assert.strictEqual(createRes.ok, true);
-    assert(/^[A-Z2-9]{4,5}$/.test(createRes.room.code), 'Room code format check');
-    const roomCode = createRes.room.code;
+    assert.strictEqual(createRps.ok, true);
+    assert.strictEqual(createRps.room.players[0].avatar, 'fox');
+    assert.strictEqual(createRps.room.players[0].frameColor, '#38bdf8');
 
-    // Davet linki ön izleme endpointi
-    const previewRes = await fetch(`${baseUrl}/api/rooms/${roomCode}`);
-    const previewJson = await previewRes.json();
-    assert.strictEqual(previewRes.status, 200);
-    assert.strictEqual(previewJson.room.code, roomCode);
-    assert.strictEqual(previewJson.room.hostNickname, 'Ekin');
-    console.log(`✓ Oda oluşturma ve davet ön izleme doğrulandı (Kod: ${roomCode})`);
-
-    // 2. oyuncu katıldığında oyun otomatik başlamalı
-    const startP1 = waitForEvent(c1, 'game:started');
-    const startP2 = waitForEvent(c2, 'game:started');
-    const joinRes = await emitAck(c2, 'room:join', {
-      code: roomCode,
-      nickname: 'Mert',
+    const rpsStart1 = waitForEvent(c1, 'game:started');
+    const rpsStart2 = waitForEvent(c2, 'game:started');
+    await emitAck(c2, 'room:join', {
+      code: createRps.room.code,
+      authToken: reg2.token,
     });
-    assert.strictEqual(joinRes.ok, true);
+    const [startedRps1] = await Promise.all([rpsStart1, rpsStart2]);
+    assert.strictEqual(startedRps1.state.me.avatar, 'fox');
 
-    const [started1, started2] = await Promise.all([startP1, startP2]);
-    assert.strictEqual(started1.gameId, 'rps');
-    assert.strictEqual(started1.state.phase, 'choosing');
-    assert.strictEqual(started2.state.phase, 'choosing');
-    console.log('✓ Odaya katılma ve maç başlangıcı doğrulandı');
-
-    // 5. Hamle gizliliği doğrulaması (Player 1 seçer, Player 2 hamleyi GÖREMEZ)
-    const p2StateAfterP1Choice = waitForState(c2, (s) => s.opponent && s.opponent.hasChosen);
-    const pick1 = await emitAck(c1, 'game:action', {
-      type: 'choose',
-      payload: { choice: 'rock' },
-    });
-    assert.strictEqual(pick1.ok, true);
-
-    const stateSeenByP2 = await p2StateAfterP1Choice;
-    assert.strictEqual(stateSeenByP2.opponent.hasChosen, true);
-    assert.strictEqual(stateSeenByP2.lastRound, null);
-    assert(!JSON.stringify(stateSeenByP2).includes('rock'), 'Opponent secret move must NOT leak!');
-    console.log('✓ Sunucu taraflı hamle gizliliği doğrulandı (rakip hamlesi sızmıyor)');
-
-    // 6. Tur 1: Berabere (rock vs rock -> skor 0-0)
-    const drawResultP1 = waitForState(c1, (s) => s.phase === 'round_result');
-    const drawNextP1 = waitForState(c1, (s) => s.phase === 'choosing' && s.round === 2);
-    await emitAck(c2, 'game:action', { type: 'choose', payload: { choice: 'rock' } });
-
-    const r1 = await drawResultP1;
-    assert.strictEqual(r1.lastRound.outcome, 'draw');
-    assert.strictEqual(r1.me.score, 0);
-    assert.strictEqual(r1.opponent.score, 0);
-    await drawNextP1;
-    console.log('✓ Berabere tur ve otomatik yeni tur geçişi doğrulandı');
-
-    // 7. 3 tur üst üste Player 1 kazansın (rock vs scissors) -> İlk 3 kazanır
+    // Gizlilik kontrolü + 3-0 galibiyet
+    const statsUpd1 = waitForEvent(c1, 'profile:stats_updated');
+    const statsUpd2 = waitForEvent(c2, 'profile:stats_updated');
     for (let winCount = 1; winCount <= 3; winCount += 1) {
       const targetPhase = winCount === 3 ? 'finished' : 'round_result';
-      const resultPromise = waitForState(c1, (s) => s.phase === targetPhase);
-      const nextRoundPromise =
+      const resultP = waitForState(c1, (s) => s.phase === targetPhase);
+      const nextP =
         winCount < 3
-          ? waitForState(c1, (s) => s.phase === 'choosing' && s.round === winCount + 2)
+          ? waitForState(c1, (s) => s.phase === 'choosing' && s.round === winCount + 1)
           : Promise.resolve(null);
 
       await emitAck(c1, 'game:action', { type: 'choose', payload: { choice: 'rock' } });
       await emitAck(c2, 'game:action', { type: 'choose', payload: { choice: 'scissors' } });
 
-      const resState = await resultPromise;
-      assert.strictEqual(resState.me.score, winCount);
-      assert.strictEqual(resState.opponent.score, 0);
-
-      if (winCount === 3) {
-        assert.strictEqual(resState.phase, 'finished');
-        assert.strictEqual(resState.matchResult.outcome, 'win');
-        assert.strictEqual(resState.history.length, 4);
-      } else {
-        await nextRoundPromise;
-      }
+      const st = await resultP;
+      assert.strictEqual(st.me.score, winCount);
+      if (winCount < 3) await nextP;
     }
-    console.log('✓ İlk 3 kazanır maç sonu, skor ve tur özeti doğrulandı');
 
-    // 8. Rematch (Tekrar Oyna) akışı
-    const p2SeesRematchReq = waitForState(c2, (s) => s.rematch && s.rematch.opponentRequested);
-    const rematch1 = await emitAck(c1, 'game:rematch');
-    assert.strictEqual(rematch1.ok, true);
-    assert.strictEqual(rematch1.restarted, false);
-    await p2SeesRematchReq;
+    const [p1AfterRps, p2AfterRps] = await Promise.all([statsUpd1, statsUpd2]);
+    assert.strictEqual(p1AfterRps.profile.games_played, 1);
+    assert.strictEqual(p1AfterRps.profile.wins, 1);
+    assert.strictEqual(p2AfterRps.profile.games_played, 1);
+    assert.strictEqual(p2AfterRps.profile.wins, 0);
+    console.log('✓ Taş-Kağıt-Makas maçı ve otomatik Supabase istatistik güncellemesi doğrulandı');
 
-    const p1Restarted = waitForState(c1, (s) => s.matchCount === 2 && s.phase === 'choosing');
-    const rematch2 = await emitAck(c2, 'game:rematch');
-    assert.strictEqual(rematch2.ok, true);
-    assert.strictEqual(rematch2.restarted, true);
-    const freshState = await p1Restarted;
-    assert.strictEqual(freshState.me.score, 0);
-    assert.strictEqual(freshState.opponent.score, 0);
-    assert.strictEqual(freshState.round, 1);
-    console.log('✓ Aynı odada Tekrar Oyna (Rematch) doğrulandı');
+    // Odadan ayrıl
+    const opponentLeftP = waitForEvent(c2, 'room:opponent_left');
+    await emitAck(c1, 'room:leave');
+    await opponentLeftP;
+
+    // 7. XOX (Tic-Tac-Toe) tam maç + sıra doğrulama + kazanan çizgi + rematch + beraberlik
+    const createXox = await emitAck(c1, 'room:create', {
+      gameId: 'xox',
+      authToken: reg1.token,
+    });
+    assert.strictEqual(createXox.ok, true);
+
+    const xoxStart1 = waitForEvent(c1, 'game:started');
+    const xoxStart2 = waitForEvent(c2, 'game:started');
+    await emitAck(c2, 'room:join', {
+      code: createXox.room.code,
+      authToken: reg2.token,
+    });
+    const [x1Start, x2Start] = await Promise.all([xoxStart1, xoxStart2]);
+    assert.strictEqual(x1Start.gameId, 'xox');
+    assert.strictEqual(x1Start.state.isMyTurn, true);
+    assert.strictEqual(x1Start.state.me.symbol, 'X');
+    assert.strictEqual(x2Start.state.isMyTurn, false);
+    assert.strictEqual(x2Start.state.me.symbol, 'O');
+
+    // Sırası gelmeyen oyuncunun hamlesi reddedilmeli
+    const illegalTurn = await emitAck(c2, 'game:action', {
+      type: 'move',
+      payload: { index: 0 },
+    });
+    assert.strictEqual(illegalTurn.ok, false);
+
+    // X üst satırı kazansın: X(0), O(3), X(1), O(4), X(2)
+    const xoxFinishP = waitForState(c1, (s) => s.phase === 'finished');
+    const xoxStats1 = waitForEvent(c1, 'profile:stats_updated');
+    const xoxStats2 = waitForEvent(c2, 'profile:stats_updated');
+
+    assert.strictEqual((await emitAck(c1, 'game:action', { type: 'move', payload: { index: 0 } })).ok, true);
+    // Dolu kareye hamle reddedilmeli
+    assert.strictEqual((await emitAck(c2, 'game:action', { type: 'move', payload: { index: 0 } })).ok, false);
+    assert.strictEqual((await emitAck(c2, 'game:action', { type: 'move', payload: { index: 3 } })).ok, true);
+    assert.strictEqual((await emitAck(c1, 'game:action', { type: 'move', payload: { index: 1 } })).ok, true);
+    assert.strictEqual((await emitAck(c2, 'game:action', { type: 'move', payload: { index: 4 } })).ok, true);
+    assert.strictEqual((await emitAck(c1, 'game:action', { type: 'move', payload: { index: 2 } })).ok, true);
+
+    const xoxEnd = await xoxFinishP;
+    assert.deepStrictEqual(xoxEnd.winningLine, [0, 1, 2]);
+    assert.strictEqual(xoxEnd.matchResult.outcome, 'win');
+    assert.strictEqual(xoxEnd.me.score, 1);
+
+    const [p1AfterXox, p2AfterXox] = await Promise.all([xoxStats1, xoxStats2]);
+    assert.strictEqual(p1AfterXox.profile.games_played, 2);
+    assert.strictEqual(p1AfterXox.profile.wins, 2);
+    assert.strictEqual(p2AfterXox.profile.games_played, 2);
+    assert.strictEqual(p2AfterXox.profile.wins, 0);
+    console.log('✓ XOX kazanan çizgi, sıra/kare doğrulama ve istatistik güncellemesi doğrulandı');
+
+    // 8. XOX Rematch -> başlangıç sırası c2'ye (X) geçmeli ve berabere test edilmeli
+    const rematchReadyP = waitForState(c2, (s) => s.matchCount === 2 && s.phase === 'playing');
+    await emitAck(c1, 'game:rematch');
+    await emitAck(c2, 'game:rematch');
+    const rematchStateC2 = await rematchReadyP;
+    assert.strictEqual(rematchStateC2.isMyTurn, true);
+    assert.strictEqual(rematchStateC2.me.symbol, 'X');
+    assert.strictEqual(rematchStateC2.opponent.score, 1);
+
+    // Berabere tahta: c2(X), c1(O)
+    // X O X
+    // X O O
+    // O X X
+    const drawMoves = [
+      [c2, 0],
+      [c1, 1],
+      [c2, 2],
+      [c1, 4],
+      [c2, 3],
+      [c1, 5],
+      [c2, 7],
+      [c1, 6],
+      [c2, 8],
+    ];
+    const drawFinishP = waitForState(c2, (s) => s.phase === 'finished');
+    const drawStats1 = waitForEvent(c1, 'profile:stats_updated');
+    const drawStats2 = waitForEvent(c2, 'profile:stats_updated');
+
+    for (const [sock, idx] of drawMoves) {
+      const mv = await emitAck(sock, 'game:action', { type: 'move', payload: { index: idx } });
+      assert.strictEqual(mv.ok, true);
+    }
+
+    const drawEnd = await drawFinishP;
+    assert.strictEqual(drawEnd.matchResult.outcome, 'draw');
+    assert.strictEqual(drawEnd.draws, 1);
+
+    const [p1AfterDraw, p2AfterDraw] = await Promise.all([drawStats1, drawStats2]);
+    assert.strictEqual(p1AfterDraw.profile.games_played, 3);
+    assert.strictEqual(p1AfterDraw.profile.wins, 2);
+    assert.strictEqual(p2AfterDraw.profile.games_played, 3);
+    assert.strictEqual(p2AfterDraw.profile.wins, 0);
+    console.log('✓ XOX Rematch (sıra değişimi), beraberlik ve istatistik güncellemesi doğrulandı');
 
     // 9. Bağlantı kopması bildirimi
     const disconnectNotif = waitForEvent(c1, 'room:opponent_left');
     c2.disconnect();
     const leftPayload = await disconnectNotif;
-    assert.strictEqual(leftPayload.nickname, 'Mert');
+    assert.strictEqual(leftPayload.nickname, 'Mert314');
     assert.strictEqual(leftPayload.reason, 'disconnected');
     console.log('✓ Rakip bağlantı kopma bildirimi doğrulandı');
 

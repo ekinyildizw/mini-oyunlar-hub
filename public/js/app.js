@@ -1,7 +1,9 @@
 (function () {
   'use strict';
 
-  const STORAGE_NICKNAME_KEY = 'mini_oyunlar_nickname';
+  const STORAGE_NICKNAME_KEY = 'tudy_gaming_hub_nickname';
+  const STORAGE_TOKEN_KEY = 'tudy_gaming_hub_token';
+  const STORAGE_PROFILE_KEY = 'tudy_gaming_hub_profile';
 
   const state = {
     games: [],
@@ -10,6 +12,11 @@
     inviteCode: null,
     activeGameClient: null,
     lastGameId: 'rps',
+    authMode: 'login', // 'login' | 'register'
+    authToken: null,
+    userProfile: null,
+    draftAvatar: 'ninja',
+    draftFrameColor: '#6366f1',
   };
 
   // DOM Elemanları
@@ -23,6 +30,10 @@
     brandHomeBtn: document.getElementById('brand-home-btn'),
     connectionPill: document.getElementById('connection-pill'),
     connectionLabel: document.getElementById('connection-label'),
+    headerAuthBtn: document.getElementById('header-auth-btn'),
+    headerProfileBtn: document.getElementById('header-profile-btn'),
+    headerProfileAvatar: document.getElementById('header-profile-avatar'),
+    headerProfileName: document.getElementById('header-profile-name'),
     headerLeaveBtn: document.getElementById('header-leave-btn'),
 
     // Hub
@@ -37,6 +48,12 @@
     lobbyDesc: document.getElementById('lobby-desc'),
     lobbyRules: document.getElementById('lobby-rules'),
     lobbyError: document.getElementById('lobby-error'),
+    lobbyAccountCard: document.getElementById('lobby-account-card'),
+    lobbyAccountAvatar: document.getElementById('lobby-account-avatar'),
+    lobbyAccountName: document.getElementById('lobby-account-name'),
+    lobbyEditProfileBtn: document.getElementById('lobby-edit-profile-btn'),
+    lobbyGuestField: document.getElementById('lobby-guest-field'),
+    lobbyOpenAuthLink: document.getElementById('lobby-open-auth-link'),
     nicknameInput: document.getElementById('nickname-input'),
     roomCodeInput: document.getElementById('room-code-input'),
     createRoomBtn: document.getElementById('create-room-btn'),
@@ -44,6 +61,7 @@
     lobbyNormalActions: document.getElementById('lobby-normal-actions'),
     lobbyInviteActions: document.getElementById('lobby-invite-actions'),
     inviteBanner: document.getElementById('invite-banner'),
+    inviteBannerAvatar: document.getElementById('invite-banner-avatar'),
     inviteBannerTitle: document.getElementById('invite-banner-title'),
     inviteBannerSubtitle: document.getElementById('invite-banner-subtitle'),
     inviteJoinBtn: document.getElementById('invite-join-btn'),
@@ -61,6 +79,32 @@
 
     // Game
     gameMount: document.getElementById('game-mount'),
+
+    // Auth Modal
+    authModal: document.getElementById('auth-modal'),
+    authCloseBtn: document.getElementById('auth-close-btn'),
+    tabLogin: document.getElementById('tab-login'),
+    tabRegister: document.getElementById('tab-register'),
+    authError: document.getElementById('auth-error'),
+    authForm: document.getElementById('auth-form'),
+    authUsername: document.getElementById('auth-username'),
+    authPassword: document.getElementById('auth-password'),
+    authSubmitBtn: document.getElementById('auth-submit-btn'),
+    authGuestBtn: document.getElementById('auth-guest-btn'),
+
+    // Profile Modal
+    profileModal: document.getElementById('profile-modal'),
+    profileCloseBtn: document.getElementById('profile-close-btn'),
+    profilePreviewAvatar: document.getElementById('profile-preview-avatar'),
+    profileUsername: document.getElementById('profile-username'),
+    statGamesPlayed: document.getElementById('stat-games-played'),
+    statWins: document.getElementById('stat-wins'),
+    statWinRate: document.getElementById('stat-win-rate'),
+    profileError: document.getElementById('profile-error'),
+    avatarGrid: document.getElementById('avatar-grid'),
+    frameColorGrid: document.getElementById('frame-color-grid'),
+    profileSaveBtn: document.getElementById('profile-save-btn'),
+    profileLogoutBtn: document.getElementById('profile-logout-btn'),
 
     // Disconnect Modal
     disconnectModal: document.getElementById('disconnect-modal'),
@@ -86,7 +130,6 @@
     return div.innerHTML;
   }
 
-  // Yardımcı fonksiyonlar
   function showToast(message, type = 'info') {
     const toast = document.createElement('div');
     toast.className = `toast ${type === 'success' ? 'toast-success' : type === 'error' ? 'toast-error' : ''}`;
@@ -101,14 +144,14 @@
     }, 2600);
   }
 
-  function showLobbyError(msg) {
+  function showBoxError(el, msg) {
     if (!msg) {
-      els.lobbyError.classList.add('hidden');
-      els.lobbyError.textContent = '';
+      el.classList.add('hidden');
+      el.textContent = '';
       return;
     }
-    els.lobbyError.textContent = msg;
-    els.lobbyError.classList.remove('hidden');
+    el.textContent = msg;
+    el.classList.remove('hidden');
   }
 
   function switchView(name) {
@@ -128,16 +171,42 @@
     }
   }
 
-  function loadSavedNickname() {
+  // Oturum & Yerel Depolama Yardımcıları
+  function persistSession(token, profile) {
+    state.authToken = token || null;
+    state.userProfile = profile || null;
     try {
-      const saved = localStorage.getItem(STORAGE_NICKNAME_KEY);
-      if (saved) els.nicknameInput.value = saved;
+      if (token && profile) {
+        localStorage.setItem(STORAGE_TOKEN_KEY, token);
+        localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(profile));
+      } else {
+        localStorage.removeItem(STORAGE_TOKEN_KEY);
+        localStorage.removeItem(STORAGE_PROFILE_KEY);
+      }
     } catch (_err) {
-      // localStorage erişilemezse sessizce geç
+      // localStorage kapalıysa sessizce geç
+    }
+    syncAccountUI();
+  }
+
+  function loadStoredSession() {
+    try {
+      const token = localStorage.getItem(STORAGE_TOKEN_KEY);
+      const rawProfile = localStorage.getItem(STORAGE_PROFILE_KEY);
+      if (token && rawProfile) {
+        state.authToken = token;
+        state.userProfile = JSON.parse(rawProfile);
+      }
+      const savedNick = localStorage.getItem(STORAGE_NICKNAME_KEY);
+      if (savedNick && !state.userProfile) {
+        els.nicknameInput.value = savedNick;
+      }
+    } catch (_err) {
+      // sessizce geç
     }
   }
 
-  function saveNickname(name) {
+  function saveGuestNickname(name) {
     try {
       localStorage.setItem(STORAGE_NICKNAME_KEY, name);
     } catch (_err) {
@@ -145,6 +214,275 @@
     }
   }
 
+  function syncAccountUI() {
+    const profile = state.userProfile;
+
+    if (profile) {
+      els.headerAuthBtn.classList.add('hidden');
+      els.headerProfileBtn.classList.remove('hidden');
+      els.headerProfileName.textContent = profile.username;
+      els.headerProfileAvatar.innerHTML = window.TudyAvatars.renderAvatarHtml(
+        profile.avatar,
+        profile.frame_color,
+        'xs'
+      );
+
+      // Lobi hesaba göre otomatik dolar
+      els.lobbyAccountCard.classList.remove('hidden');
+      els.lobbyGuestField.classList.add('hidden');
+      els.lobbyAccountName.textContent = profile.username;
+      els.lobbyAccountAvatar.innerHTML = window.TudyAvatars.renderAvatarHtml(
+        profile.avatar,
+        profile.frame_color,
+        'sm'
+      );
+      els.nicknameInput.value = profile.username;
+    } else {
+      els.headerAuthBtn.classList.remove('hidden');
+      els.headerProfileBtn.classList.add('hidden');
+
+      els.lobbyAccountCard.classList.add('hidden');
+      els.lobbyGuestField.classList.remove('hidden');
+    }
+
+    // Profil modalı açıksa istatistikleri canlı güncelle
+    if (profile && !els.profileModal.classList.contains('hidden')) {
+      renderProfileStats(profile);
+    }
+  }
+
+  async function refreshSessionFromServer() {
+    if (!state.authToken) return;
+    try {
+      const res = await fetch('/api/auth/me', {
+        headers: {
+          Authorization: `Bearer ${state.authToken}`,
+        },
+      });
+      if (!res.ok) {
+        persistSession(null, null);
+        return;
+      }
+      const data = await res.json();
+      if (data && data.ok && data.profile) {
+        persistSession(state.authToken, data.profile);
+      }
+    } catch (_err) {
+      // ağ hatasında mevcut önbelleği koru
+    }
+  }
+
+  // Auth Modalı
+  function setAuthMode(mode) {
+    state.authMode = mode;
+    const isLogin = mode === 'login';
+    els.tabLogin.classList.toggle('active', isLogin);
+    els.tabLogin.setAttribute('aria-selected', isLogin ? 'true' : 'false');
+    els.tabRegister.classList.toggle('active', !isLogin);
+    els.tabRegister.setAttribute('aria-selected', !isLogin ? 'true' : 'false');
+    els.authSubmitBtn.textContent = isLogin ? 'Giriş Yap' : 'Hesap Oluştur';
+    els.authPassword.setAttribute('autocomplete', isLogin ? 'current-password' : 'new-password');
+    showBoxError(els.authError, '');
+  }
+
+  function openAuthModal(mode = 'login') {
+    setAuthMode(mode);
+    els.authPassword.value = '';
+    els.authModal.classList.remove('hidden');
+    setTimeout(() => els.authUsername.focus(), 40);
+  }
+
+  function closeAuthModal() {
+    els.authModal.classList.add('hidden');
+    showBoxError(els.authError, '');
+  }
+
+  async function handleAuthSubmit(e) {
+    e.preventDefault();
+    showBoxError(els.authError, '');
+
+    const username = els.authUsername.value.trim();
+    const password = els.authPassword.value;
+
+    if (username.length < 3) {
+      showBoxError(els.authError, 'Kullanıcı adı en az 3 karakter olmalıdır.');
+      return;
+    }
+    if (password.length < 6) {
+      showBoxError(els.authError, 'Şifre en az 6 karakter olmalıdır.');
+      return;
+    }
+
+    const endpoint = state.authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
+    els.authSubmitBtn.disabled = true;
+
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.ok) {
+        showBoxError(els.authError, (data && data.error) || 'İşlem başarısız oldu.');
+        return;
+      }
+
+      persistSession(data.token, data.profile);
+      closeAuthModal();
+
+      if (state.authMode === 'register') {
+        showToast(`Hoş geldin ${data.profile.username}! Karakterini seçebilirsin.`, 'success');
+        openProfileModal();
+      } else {
+        showToast(`Tekrar hoş geldin, ${data.profile.username}!`, 'success');
+      }
+    } catch (_err) {
+      showBoxError(els.authError, 'Sunucuya bağlanılamadı. Lütfen tekrar dene.');
+    } finally {
+      els.authSubmitBtn.disabled = false;
+    }
+  }
+
+  // Profilim Modalı
+  function renderProfileStats(profile) {
+    const games = Number(profile.games_played) || 0;
+    const wins = Number(profile.wins) || 0;
+    const rate = games > 0 ? Math.round((wins / games) * 100) : 0;
+
+    els.profileUsername.textContent = profile.username;
+    els.statGamesPlayed.textContent = String(games);
+    els.statWins.textContent = String(wins);
+    els.statWinRate.textContent = `%${rate}`;
+  }
+
+  function renderProfilePreview() {
+    els.profilePreviewAvatar.innerHTML = window.TudyAvatars.renderAvatarHtml(
+      state.draftAvatar,
+      state.draftFrameColor,
+      'lg'
+    );
+  }
+
+  function renderProfilePickers() {
+    const avatars = window.TudyAvatars.getAvatars();
+    const colors = window.TudyAvatars.getFrameColors();
+
+    els.avatarGrid.innerHTML = avatars
+      .map((av) => {
+        const selected = av.id === state.draftAvatar;
+        return `
+          <button
+            type="button"
+            class="avatar-option ${selected ? 'is-selected' : ''}"
+            data-avatar-id="${escapeHtml(av.id)}"
+            role="radio"
+            aria-checked="${selected ? 'true' : 'false'}"
+          >
+            <span class="avatar-option-emoji" style="--avatar-bg: ${av.bg};" aria-hidden="true">${av.emoji}</span>
+            <span class="avatar-option-name">${escapeHtml(av.label)}</span>
+          </button>
+        `;
+      })
+      .join('');
+
+    els.frameColorGrid.innerHTML = colors
+      .map((c) => {
+        const selected = c.hex.toLowerCase() === state.draftFrameColor.toLowerCase();
+        return `
+          <button
+            type="button"
+            class="color-swatch ${selected ? 'is-selected' : ''}"
+            data-frame-color="${escapeHtml(c.hex)}"
+            style="--swatch-color: ${escapeHtml(c.hex)};"
+            title="${escapeHtml(c.label)}"
+            aria-label="${escapeHtml(c.label)}"
+            role="radio"
+            aria-checked="${selected ? 'true' : 'false'}"
+          ></button>
+        `;
+      })
+      .join('');
+
+    els.avatarGrid.querySelectorAll('.avatar-option').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.draftAvatar = btn.getAttribute('data-avatar-id');
+        renderProfilePreview();
+        renderProfilePickers();
+      });
+    });
+
+    els.frameColorGrid.querySelectorAll('.color-swatch').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.draftFrameColor = btn.getAttribute('data-frame-color');
+        renderProfilePreview();
+        renderProfilePickers();
+      });
+    });
+  }
+
+  function openProfileModal() {
+    if (!state.userProfile) {
+      openAuthModal('login');
+      return;
+    }
+    showBoxError(els.profileError, '');
+    state.draftAvatar = state.userProfile.avatar || 'ninja';
+    state.draftFrameColor = state.userProfile.frame_color || '#6366f1';
+
+    renderProfileStats(state.userProfile);
+    renderProfilePreview();
+    renderProfilePickers();
+    els.profileModal.classList.remove('hidden');
+  }
+
+  function closeProfileModal() {
+    els.profileModal.classList.add('hidden');
+    showBoxError(els.profileError, '');
+  }
+
+  async function handleProfileSave() {
+    if (!state.authToken || !state.userProfile) return;
+    showBoxError(els.profileError, '');
+    els.profileSaveBtn.disabled = true;
+
+    try {
+      const res = await fetch('/api/profile/update', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${state.authToken}`,
+        },
+        body: JSON.stringify({
+          avatar: state.draftAvatar,
+          frame_color: state.draftFrameColor,
+        }),
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.ok) {
+        showBoxError(els.profileError, (data && data.error) || 'Profil güncellenemedi.');
+        return;
+      }
+
+      persistSession(state.authToken, data.profile);
+      closeProfileModal();
+      showToast('Karakterin ve çerçeve rengin kaydedildi!', 'success');
+    } catch (_err) {
+      showBoxError(els.profileError, 'Sunucu bağlantısında hata oluştu.');
+    } finally {
+      els.profileSaveBtn.disabled = false;
+    }
+  }
+
+  function handleLogout() {
+    persistSession(null, null);
+    closeProfileModal();
+    showToast('Hesabından çıkış yapıldı.', 'info');
+  }
+
+  // Oyun Merkezi & Oda Fonksiyonları
   function unmountActiveGame() {
     if (state.activeGameClient) {
       state.activeGameClient.destroy();
@@ -177,7 +515,6 @@
     }
   }
 
-  // Oyun Merkezi (Hub) Render
   function renderHub() {
     els.gameGrid.innerHTML = '';
 
@@ -221,13 +558,15 @@
     state.lastGameId = state.selectedGame ? state.selectedGame.id : 'rps';
     state.inviteCode = options.inviteCode || null;
 
-    showLobbyError('');
+    showBoxError(els.lobbyError, '');
+    syncAccountUI();
 
     if (state.selectedGame) {
       els.lobbyGameIcon.textContent = state.selectedGame.icon || '🎮';
       els.lobbyBadge.textContent = state.selectedGame.badge || 'Çevrimiçi';
       els.lobbyTitle.textContent = state.selectedGame.name;
-      els.lobbyDesc.textContent = state.selectedGame.description || state.selectedGame.shortDescription || '';
+      els.lobbyDesc.textContent =
+        state.selectedGame.description || state.selectedGame.shortDescription || '';
 
       els.lobbyRules.innerHTML = '';
       if (Array.isArray(state.selectedGame.rules) && state.selectedGame.rules.length > 0) {
@@ -247,7 +586,12 @@
       els.inviteBannerTitle.textContent = options.hostNickname
         ? `${options.hostNickname} seni ${state.inviteCode} odasına davet etti!`
         : `${state.inviteCode} odasına davet edildin!`;
-      els.inviteBannerSubtitle.textContent = 'Takma adını yaz ve doğrudan maça katıl.';
+      els.inviteBannerSubtitle.textContent = state.userProfile
+        ? `${state.userProfile.username} hesabınla tek tıkla katılabilirsin.`
+        : 'Takma adını yaz ve doğrudan maça katıl.';
+      els.inviteBannerAvatar.innerHTML = options.hostAvatar
+        ? window.TudyAvatars.renderAvatarHtml(options.hostAvatar, options.hostFrameColor, 'sm')
+        : '🔗';
       els.lobbyNormalActions.classList.add('hidden');
       els.lobbyInviteActions.classList.remove('hidden');
       els.roomCodeInput.value = state.inviteCode;
@@ -262,9 +606,9 @@
 
     switchView('lobby');
 
-    if (options.focusJoin && els.nicknameInput.value.trim().length >= 2) {
+    if (options.focusJoin && (state.userProfile || els.nicknameInput.value.trim().length >= 2)) {
       els.roomCodeInput.focus();
-    } else {
+    } else if (!state.userProfile) {
       els.nicknameInput.focus();
     }
   }
@@ -275,24 +619,34 @@
     els.waitingGameName.textContent = room.gameName || 'Oyun';
     els.waitingRoomCode.textContent = room.code;
 
-    // Web Share API desteği varsa mobil paylaş butonunu göster
     els.nativeShareBtn.classList.toggle('hidden', typeof navigator.share !== 'function');
 
     const slots = [];
     for (let i = 0; i < room.maxPlayers; i += 1) {
       const player = room.players[i];
       if (player) {
+        const avatarHtml = window.TudyAvatars.renderAvatarHtml(
+          player.avatar,
+          player.frameColor,
+          'xs'
+        );
         slots.push(`
           <div class="player-slot is-ready">
-            <div class="player-slot-name">${escapeHtml(player.nickname)} ${player.id === socket.id ? '(Sen)' : ''}</div>
-            <div class="player-slot-status">Hazır ✓</div>
+            ${avatarHtml}
+            <div class="player-slot-body">
+              <div class="player-slot-name">${escapeHtml(player.nickname)} ${player.id === socket.id ? '(Sen)' : ''}</div>
+              <div class="player-slot-status">Hazır ✓</div>
+            </div>
           </div>
         `);
       } else {
         slots.push(`
           <div class="player-slot">
-            <div class="player-slot-name">Oyuncu ${i + 1}</div>
-            <div class="player-slot-status">Bekleniyor...</div>
+            <div class="player-slot-placeholder" aria-hidden="true">?</div>
+            <div class="player-slot-body">
+              <div class="player-slot-name">Oyuncu ${i + 1}</div>
+              <div class="player-slot-status">Bekleniyor...</div>
+            </div>
           </div>
         `);
       }
@@ -321,29 +675,43 @@
     }
   }
 
-  function validateNickname() {
+  function buildPlayerPayload() {
+    if (state.userProfile && state.authToken) {
+      return {
+        nickname: state.userProfile.username,
+        authToken: state.authToken,
+        avatar: state.userProfile.avatar,
+        frameColor: state.userProfile.frame_color,
+      };
+    }
+
     const nickname = els.nicknameInput.value.replace(/\s+/g, ' ').trim();
     if (nickname.length < 2) {
-      showLobbyError('Devam etmek için en az 2 karakterlik bir takma ad gir.');
+      showBoxError(els.lobbyError, 'Devam etmek için en az 2 karakterlik bir takma ad gir.');
       els.nicknameInput.focus();
       return null;
     }
-    saveNickname(nickname);
-    return nickname;
+    saveGuestNickname(nickname);
+    return {
+      nickname,
+      authToken: null,
+      avatar: 'ninja',
+      frameColor: '#6366f1',
+    };
   }
 
   function handleCreateRoom() {
-    const nickname = validateNickname();
-    if (!nickname) return;
+    const identity = buildPlayerPayload();
+    if (!identity) return;
 
     const gameId = state.selectedGame ? state.selectedGame.id : 'rps';
-    showLobbyError('');
+    showBoxError(els.lobbyError, '');
     els.createRoomBtn.disabled = true;
 
-    socket.emit('room:create', { gameId, nickname }, (res) => {
+    socket.emit('room:create', { gameId, ...identity }, (res) => {
       els.createRoomBtn.disabled = false;
       if (!res || !res.ok) {
-        showLobbyError((res && res.error) || 'Oda oluşturulamadı.');
+        showBoxError(els.lobbyError, (res && res.error) || 'Oda oluşturulamadı.');
         return;
       }
       clearUrlRoomParam();
@@ -353,30 +721,29 @@
   }
 
   function handleJoinRoom(explicitCode) {
-    const nickname = validateNickname();
-    if (!nickname) return;
+    const identity = buildPlayerPayload();
+    if (!identity) return;
 
     const code = (explicitCode || els.roomCodeInput.value || '')
       .replace(/[^a-zA-Z0-9]/g, '')
       .toUpperCase();
 
     if (code.length < 4) {
-      showLobbyError('Lütfen 4-5 haneli geçerli bir oda kodu gir.');
+      showBoxError(els.lobbyError, 'Lütfen 4-5 haneli geçerli bir oda kodu gir.');
       els.roomCodeInput.focus();
       return;
     }
 
-    showLobbyError('');
+    showBoxError(els.lobbyError, '');
     els.joinRoomBtn.disabled = true;
     els.inviteJoinBtn.disabled = true;
 
-    socket.emit('room:join', { code, nickname }, (res) => {
+    socket.emit('room:join', { code, ...identity }, (res) => {
       els.joinRoomBtn.disabled = false;
       els.inviteJoinBtn.disabled = false;
 
       if (!res || !res.ok) {
-        showLobbyError((res && res.error) || 'Odaya katılınamadı.');
-        // Davet linkindeki oda artık yoksa normal lobi seçeneklerini de aç
+        showBoxError(els.lobbyError, (res && res.error) || 'Odaya katılınamadı.');
         if (state.inviteCode) {
           state.inviteCode = null;
           els.inviteBanner.classList.add('hidden');
@@ -397,7 +764,6 @@
     });
   }
 
-  // Davet linki kontrolü (?room=KOD)
   async function checkInviteParam() {
     const params = new URLSearchParams(window.location.search);
     const rawCode = params.get('room');
@@ -415,7 +781,7 @@
 
       if (!res.ok || !data.ok) {
         openLobbyForGame(findGameById('rps'));
-        showLobbyError(`"${code}" kodlu davet odası artık aktif değil veya kapatılmış.`);
+        showBoxError(els.lobbyError, `"${code}" kodlu davet odası artık aktif değil veya kapatılmış.`);
         clearUrlRoomParam();
         return;
       }
@@ -425,7 +791,10 @@
 
       if (roomInfo.isFull) {
         openLobbyForGame(targetGame);
-        showLobbyError(`"${code}" kodlu oda şu anda dolu. Yeni bir oda oluşturabilirsin.`);
+        showBoxError(
+          els.lobbyError,
+          `"${code}" kodlu oda şu anda dolu. Yeni bir oda oluşturabilirsin.`
+        );
         clearUrlRoomParam();
         return;
       }
@@ -433,6 +802,8 @@
       openLobbyForGame(targetGame, {
         inviteCode: roomInfo.code,
         hostNickname: roomInfo.hostNickname,
+        hostAvatar: roomInfo.hostAvatar,
+        hostFrameColor: roomInfo.hostFrameColor,
       });
     } catch (_err) {
       openLobbyForGame(findGameById('rps'), { inviteCode: code });
@@ -522,12 +893,20 @@
     }
   });
 
+  socket.on('profile:stats_updated', ({ profile }) => {
+    if (profile && state.userProfile && state.authToken) {
+      persistSession(state.authToken, profile);
+    }
+  });
+
   socket.on('room:opponent_left', (info) => {
     unmountActiveGame();
     state.currentRoom = null;
 
     els.disconnectTitle.textContent =
-      info && info.reason === 'disconnected' ? 'Rakip Bağlantıyı Kopardı' : 'Rakip Odadan Ayrıldı';
+      info && info.reason === 'disconnected'
+        ? 'Rakip Bağlantıyı Kopardı'
+        : 'Rakip Odadan Ayrıldı';
     els.disconnectMessage.textContent =
       (info && info.message) || 'Diğer oyuncu odadan ayrıldı.';
 
@@ -535,12 +914,30 @@
   });
 
   // UI Olay Bağlantıları
-  els.brandHomeBtn.addEventListener('click', () => {
-    leaveCurrentRoomAndGo('hub');
-  });
+  els.brandHomeBtn.addEventListener('click', () => leaveCurrentRoomAndGo('hub'));
+  els.headerLeaveBtn.addEventListener('click', () => leaveCurrentRoomAndGo('hub'));
 
-  els.headerLeaveBtn.addEventListener('click', () => {
-    leaveCurrentRoomAndGo('hub');
+  els.headerAuthBtn.addEventListener('click', () => openAuthModal('login'));
+  els.headerProfileBtn.addEventListener('click', () => openProfileModal());
+  els.lobbyOpenAuthLink.addEventListener('click', () => openAuthModal('login'));
+  els.lobbyEditProfileBtn.addEventListener('click', () => openProfileModal());
+
+  els.authCloseBtn.addEventListener('click', closeAuthModal);
+  els.authGuestBtn.addEventListener('click', closeAuthModal);
+  els.tabLogin.addEventListener('click', () => setAuthMode('login'));
+  els.tabRegister.addEventListener('click', () => setAuthMode('register'));
+  els.authForm.addEventListener('submit', handleAuthSubmit);
+
+  els.profileCloseBtn.addEventListener('click', closeProfileModal);
+  els.profileSaveBtn.addEventListener('click', handleProfileSave);
+  els.profileLogoutBtn.addEventListener('click', handleLogout);
+
+  // Modal arka plana tıklayınca kapat
+  els.authModal.addEventListener('click', (e) => {
+    if (e.target === els.authModal) closeAuthModal();
+  });
+  els.profileModal.addEventListener('click', (e) => {
+    if (e.target === els.profileModal) closeProfileModal();
   });
 
   els.hubQuickJoinBtn.addEventListener('click', () => {
@@ -569,9 +966,7 @@
   });
 
   els.roomCodeInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      handleJoinRoom();
-    }
+    if (e.key === 'Enter') handleJoinRoom();
   });
 
   els.nicknameInput.addEventListener('keydown', (e) => {
@@ -600,7 +995,7 @@
     if (!state.currentRoom || typeof navigator.share !== 'function') return;
     try {
       await navigator.share({
-        title: `Mini Oyunlar — ${state.currentRoom.gameName}`,
+        title: `Tudy Gaming Hub — ${state.currentRoom.gameName}`,
         text: `${state.currentRoom.gameName} oynayalım! Oda kodu: ${state.currentRoom.code}`,
         url: getInviteUrl(state.currentRoom.code),
       });
@@ -609,26 +1004,28 @@
     }
   });
 
-  els.waitingLeaveBtn.addEventListener('click', () => {
-    leaveCurrentRoomAndGo('lobby');
-  });
-
-  els.disconnectHubBtn.addEventListener('click', () => {
-    leaveCurrentRoomAndGo('hub');
-  });
-
-  els.disconnectNewRoomBtn.addEventListener('click', () => {
-    leaveCurrentRoomAndGo('lobby');
-  });
+  els.waitingLeaveBtn.addEventListener('click', () => leaveCurrentRoomAndGo('lobby'));
+  els.disconnectHubBtn.addEventListener('click', () => leaveCurrentRoomAndGo('hub'));
+  els.disconnectNewRoomBtn.addEventListener('click', () => leaveCurrentRoomAndGo('lobby'));
 
   // Başlangıç Akışı
   async function init() {
-    loadSavedNickname();
+    loadStoredSession();
+    syncAccountUI();
 
     try {
-      const res = await fetch('/api/games');
-      const data = await res.json();
-      state.games = Array.isArray(data.games) ? data.games : [];
+      const [gamesRes, catalogRes] = await Promise.all([
+        fetch('/api/games'),
+        fetch('/api/catalog'),
+      ]);
+      const gamesData = await gamesRes.json();
+      state.games = Array.isArray(gamesData.games) ? gamesData.games : [];
+
+      if (catalogRes.ok) {
+        const catalogData = await catalogRes.json();
+        window.TudyAvatars.setCatalog(catalogData.avatars, catalogData.frameColors);
+        syncAccountUI();
+      }
     } catch (_err) {
       state.games = [
         {
@@ -639,10 +1036,19 @@
           status: 'active',
           badge: '2 Oyuncu • İlk 3 Kazanır',
         },
+        {
+          id: 'xox',
+          name: 'XOX (Tic-Tac-Toe)',
+          shortDescription: 'Klasik 3x3 strateji düellosu! Üç sembolü hizalayan ilk oyuncu kazanır.',
+          icon: '❌',
+          status: 'active',
+          badge: '2 Oyuncu • 3x3 Strateji',
+        },
       ];
     }
 
     renderHub();
+    await refreshSessionFromServer();
     await checkInviteParam();
   }
 

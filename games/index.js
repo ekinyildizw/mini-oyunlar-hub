@@ -1,9 +1,10 @@
 'use strict';
 
 const rpsGame = require('./rps');
+const xoxGame = require('./xox');
 
 /**
- * Active game modules.
+ * Aktif oyun modülleri.
  * Yeni bir oyun eklemek için:
  * 1. `games/<oyunAdi>.js` dosyasını oluştur (`meta` ve `createSession` export etsin).
  * 2. Aşağıdaki `ACTIVE_GAMES` haritasına ekle.
@@ -11,6 +12,7 @@ const rpsGame = require('./rps');
  */
 const ACTIVE_GAMES = {
   [rpsGame.meta.id]: rpsGame,
+  [xoxGame.meta.id]: xoxGame,
 };
 
 /**
@@ -18,20 +20,9 @@ const ACTIVE_GAMES = {
  */
 const COMING_SOON_GAMES = [
   {
-    id: 'xox-coming-soon',
-    name: 'XOX (Tic-Tac-Toe)',
-    shortDescription: 'Klasik 3x3 strateji düellosu çok yakında burada olacak.',
-    icon: '❌',
-    accent: 'slate',
-    minPlayers: 2,
-    maxPlayers: 2,
-    status: 'coming_soon',
-    badge: 'Yakında...',
-  },
-  {
     id: 'more-coming-soon',
     name: 'Yeni Mini Oyunlar',
-    shortDescription: 'Sayı Tahmin, Refleks Düellosu ve daha fazlası geliştiriliyor.',
+    shortDescription: 'Sayı Tahmin, Refleks Düellosu ve daha fazlası 314 Studios tarafından geliştiriliyor.',
     icon: '🎲',
     accent: 'slate',
     minPlayers: 2,

@@ -40,6 +40,7 @@ class RpsSession {
       typeof options.nextRoundDelayMs === 'number'
         ? options.nextRoundDelayMs
         : DEFAULT_NEXT_ROUND_DELAY_MS;
+    this.onMatchEnd = typeof options.onMatchEnd === 'function' ? options.onMatchEnd : null;
 
     this.timers = new Set();
     this.destroyed = false;
@@ -147,6 +148,8 @@ class RpsSession {
         ? {
             id: me.id,
             nickname: me.nickname,
+            avatar: me.avatar,
+            frameColor: me.frameColor,
             score: this.scores[me.id] || 0,
           }
         : null,
@@ -154,6 +157,8 @@ class RpsSession {
         ? {
             id: opponent.id,
             nickname: opponent.nickname,
+            avatar: opponent.avatar,
+            frameColor: opponent.frameColor,
             score: this.scores[opponent.id] || 0,
             hasChosen: opponentHasChosen,
           }
@@ -275,6 +280,14 @@ class RpsSession {
       this.phase = 'finished';
       this.matchWinnerId = winnerId;
       this.broadcastState();
+      if (this.onMatchEnd) {
+        this.onMatchEnd({
+          gameId: 'rps',
+          winnerId,
+          isDraw: false,
+          players: this.room.players,
+        });
+      }
       return;
     }
 

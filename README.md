@@ -1,51 +1,59 @@
-# 🎮 Mini Oyunlar Hub
+# 🎮 Tudy Gaming Hub — by 314 Studios
 
-Arkadaşlarınla **4 haneli oda kodu** veya **davet linki (`?room=KOD`)** üzerinden gerçek zamanlı online oynayabileceğin, yeni oyunlar eklemeye uygun modüler bir web uygulaması.
+Arkadaşlarınla **4 haneli oda kodu** veya **davet linki (`?room=KOD`)** üzerinden gerçek zamanlı online oynayabileceğin, kalıcı kullanıcı hesapları ve tatlı karakter (avatar) özelleştirmesine sahip modüler oyun platformu.
 
-Node.js, Express ve Socket.io ile geliştirilmiştir; **Render.com** üzerinde tek servis olarak doğrudan yayına alınabilir.
+Node.js, Express, Socket.io ve Supabase ile geliştirilmiştir; **Render.com** üzerinde tek servis olarak doğrudan yayına alınabilir.
 
 ---
 
 ## ✨ Özellikler
 
-- **Oyun Merkezi (Hub):** Aktif oyunların ve yakında eklenecek oyunların kartlar halinde listelendiği modern Türkçe arayüz.
-- **Modüler Mimari:** Her oyun kendi sunucu (`games/<oyun>.js`) ve istemci (`public/js/games/<oyun>.js`) modülünde izole çalışır.
-- **Oda ve Eşleşme Sistemi (Socket.io):**
-  - Takma ad ile **Oda Oluştur** veya **Odaya Katıl**.
-  - Okunması kolay 4 haneli büyük harfli oda kodu (örn: `K7M2`).
-  - **Davet Linkini Kopyala (`?room=KOD`):** Linke tıklayan arkadaşın yalnızca takma adını yazıp doğrudan odaya katılır.
-  - Oyunculardan biri bağlantıyı koparırsa diğer oyuncuya temiz bildirim ve lobiye/merkeze dönme seçeneği sunulur.
-- **İlk Oyun — Taş-Kağıt-Makas (Online):**
+- **Tudy Gaming Hub (by 314 Studios):** Koyu mavi-gri / antrasit karanlık tema ve tamamen Türkçe arayüz.
+- **Kalıcı Hesaplar & Supabase Entegrasyonu:**
+  - `POST /api/auth/register` — Benzersiz kullanıcı adı + Node.js yerleşik `crypto.scryptSync` (rastgele salt) ile güvenli şifre hashleme.
+  - `POST /api/auth/login` — Kalıcı oturum ile giriş.
+  - `POST /api/profile/update` — 16 tatlı oyun karakteri (Ninja, Robot, Kedi, Uzaylı, Şövalye, Büyücü, Tilki, Astronot, Panda, Ejderha, Baykuş, Ahtapot, Hayalet, Tekboynuz, Kaplan, Kurbağa) ve 8 çerçeve rengi seçimi.
+  - **Otomatik Maç İstatistikleri:** Taş-Kağıt-Makas veya XOX maçı tamamlandığında giriş yapmış oyuncuların `games_played` ve kazananın `wins` sayısı Supabase `profiles` tablosunda otomatik artırılır.
+  - **Misafir Modu:** Giriş yapmadan takma adla anında oynamak da mümkündür.
+- **Aktif Oyun 1 — Taş-Kağıt-Makas (Online):**
   - 2 kişilik gerçek zamanlı düello (**İlk 3 puana ulaşan kazanır**).
-  - Tüm hamle gizliliği ve kazanan hesaplaması sunucu tarafında yapılır; iki taraf da seçimini kilitlemeden rakibin hamlesi asla paylaşılmaz.
-  - Senkronize geri sayım/açılış animasyonu, skor tablosu, tur özeti ve tek tıkla **Tekrar Oyna (Rematch)**.
-- **Karanlık Tema ve Mobil Uyum:**
-  - Göz yormayan koyu mavi-gri / antrasit tema ve yumuşak geçiş animasyonları.
-  - Mobil adres çubuğu kaymalarını önleyen `100dvh` yerleşimi, oyun alanında `touch-action: none` & `user-select: none` ve rahat dokunulabilir (`>= 44x44px`) butonlar.
+  - Sunucu taraflı hamle gizliliği, senkronize geri sayım animasyonu, tur özeti ve tek tıkla **Tekrar Oyna (Rematch)**.
+- **Aktif Oyun 2 — XOX (Tic-Tac-Toe):**
+  - 2 kişilik gerçek zamanlı 3x3 online strateji maçı.
+  - Sunucu taraflı hamle doğrulama, aktif sıra vurgusu, parlak animasyonlu kazanan 3'lü çizgisi, kümülatif oda skoru ve **Tekrar Oyna (Rematch)**.
+- **Mobil & Responsive Uyum:**
+  - `100vh` yerine `100dvh`, oyun alanında `touch-action: none` ve `user-select: none`, rahat dokunulabilir (`>= 44x44px`) butonlar ve XOX kareleri.
 
 ---
 
 ## 📁 Proje Yapısı
 
 ```text
-mini-oyunlar-hub/
-├── server.js               # Express + Socket.io sunucusu (PORT || 3000)
+tudy-gaming-hub/
+├── server.js                 # Express + Socket.io + Supabase API sunucusu (PORT || 3000)
+├── .env.example              # Ortam değişkenleri şablonu
+├── services/
+│   ├── catalog.js            # 16 avatar ve 8 çerçeve rengi kataloğu
+│   ├── profileStore.js       # Supabase `profiles` veri erişim katmanı
+│   └── authService.js        # scryptSync şifre hashleme, oturum token ve profil servisi
 ├── rooms/
-│   └── roomManager.js      # Oda oluşturma, katılma, kod üretimi ve kopma yönetimi
+│   └── roomManager.js        # Oda oluşturma, katılma, kod üretimi, kopma ve maç istatistik kancası
 ├── games/
-│   ├── index.js            # Modüler oyun kayıt defteri (registry)
-│   └── rps.js              # Taş-Kağıt-Makas sunucu oyun mantığı
+│   ├── index.js              # Modüler oyun kayıt defteri (registry)
+│   ├── rps.js                # Taş-Kağıt-Makas sunucu oyun mantığı
+│   └── xox.js                # XOX (Tic-Tac-Toe) sunucu oyun mantığı
 ├── public/
-│   ├── index.html          # Türkçe SPA arayüz iskeleti
+│   ├── index.html            # Türkçe SPA arayüzü (Hub, Lobi, Profilim, Giriş/Kayıt)
 │   ├── css/
-│   │   └── style.css       # Koyu antrasit responsive tasarım
+│   │   └── style.css         # Antrasit karanlık tema & tam responsive tasarım
 │   └── js/
-│       ├── app.js          # Hub, lobi, davet linki ve Socket.io istemci yöneticisi
+│       ├── avatars.js        # Ortak çerçeveli avatar bileşeni
+│       ├── app.js            # Hub, Auth, Profilim, Lobi ve Socket.io yöneticisi
 │       └── games/
-│           └── rps.js      # Taş-Kağıt-Makas istemci arayüz modülü
-├── tests/
-│   └── smoke.test.js       # Uçtan uca otomatik sunucu + Socket.io testleri
-└── package.json
+│           ├── rps.js        # Taş-Kağıt-Makas istemci modülü
+│           └── xox.js        # XOX (Tic-Tac-Toe) istemci modülü
+└── tests/
+    └── smoke.test.js         # Uçtan uca otomatik Auth + RPS + XOX testleri
 ```
 
 ---
@@ -58,11 +66,24 @@ Gereksinim: **Node.js 18+**
 # 1. Bağımlılıkları kur
 npm install
 
-# 2. Sunucuyu başlat
+# 2. Ortam değişkenlerini ayarla (.env.example dosyasını .env olarak kopyala)
+# SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY değerlerini doldur
+
+# 3. Sunucuyu başlat
 npm start
 ```
 
-Uygulama varsayılan olarak **`http://localhost:3000`** adresinde açılır. İki farklı tarayıcı sekmesi (veya bir masaüstü + bir telefon) açarak oda oluşturup gerçek zamanlı test edebilirsin.
+Uygulama varsayılan olarak **`http://localhost:3000`** adresinde çalışır.
+
+### Supabase `profiles` Tablo Şeması
+Sunucu aşağıdaki sütunlara sahip `profiles` tablosuyla çalışır:
+- `id` (uuid / primary key)
+- `username` (text, unique)
+- `password_hash` (text)
+- `avatar` (text)
+- `frame_color` (text)
+- `wins` (integer, default `0`)
+- `games_played` (integer, default `0`)
 
 ### Otomatik Testleri Çalıştırma
 
@@ -74,20 +95,15 @@ npm test
 
 ## ☁️ Render.com Üzerinde Yayınlama
 
-1. Bu repoyu GitHub hesabında tut.
-2. [Render.com](https://render.com) panelinden **New → Web Service** seçeneğine tıkla ve repoyu bağla.
-3. Ayarları şu şekilde bırak:
-   - **Runtime:** `Node`
+1. Bu repoyu Render.com'da **New → Web Service** olarak bağla.
+2. Ayarlar:
    - **Build Command:** `npm install`
    - **Start Command:** `npm start`
-4. Sunucu otomatik olarak `process.env.PORT` değişkenini dinler ve `/health` sağlık kontrolü ucunu sunar.
+3. **Environment Variables** bölümüne şu değişkenleri ekle:
+   - `SUPABASE_URL`
+   - `SUPABASE_SERVICE_ROLE_KEY`
+   - `SESSION_SECRET` (isteğe bağlı, uzun rastgele bir anahtar)
 
 ---
 
-## 🧩 Yeni Bir Mini Oyun Nasıl Eklenir?
-
-1. **`games/<oyunId>.js`** dosyasını oluşturup `meta` (oyun kartı bilgileri) ve `createSession(room, emitToPlayer, options)` fonksiyonunu export et.
-2. **`games/index.js`** içindeki `ACTIVE_GAMES` nesnesine yeni oyun modülünü ekle.
-3. **`public/js/games/<oyunId>.js`** istemci dosyasını oluşturup `window.MiniGames.<oyunId> = { mount }` şeklinde kaydet ve `public/index.html` içine `<script>` olarak ekle.
-
-Oda sistemi, davet linki ve kopma bildirimleri yeni oyunun için otomatik olarak çalışır!
+*Tudy Gaming Hub — by 314 Studios*

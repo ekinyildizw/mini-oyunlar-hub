@@ -1,7 +1,7 @@
 {
-  "name": "mini-oyunlar-hub",
-  "version": "1.0.0",
-  "description": "Arkadaşlarınla oda kodu üzerinden gerçek zamanlı oynayabileceğin modüler Mini Oyunlar web uygulaması",
+  "name": "tudy-gaming-hub",
+  "version": "2.0.0",
+  "description": "Tudy Gaming Hub by 314 Studios — Arkadaşlarınla oda kodu üzerinden gerçek zamanlı oynayabileceğin modüler online oyun platformu",
   "main": "server.js",
   "engines": {
     "node": ">=18.0.0"
@@ -21,6 +21,8 @@
   ],
   "license": "MIT",
   "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
+    "dotenv": "^18.0.10",
     "express": "^4.21.2",
     "socket.io": "^4.8.1"
   },

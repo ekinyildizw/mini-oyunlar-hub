@@ -1,6 +1,10 @@
 'use strict';
 
 const { getGameModule } = require('../games');
+const {
+  normalizeAvatar,
+  normalizeFrameColor,
+} = require('../services/catalog');
 
 // Okunması kolay büyük harf ve rakamlar (0/O, 1/I/L gibi karışan karakterler hariç)
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -20,6 +24,7 @@ class RoomManager {
   constructor(io, options = {}) {
     this.io = io;
     this.gameOptions = options.gameOptions || {};
+    this.authService = options.authService || null;
     this.rooms = new Map(); // code -> room
     this.socketToRoom = new Map(); // socketId -> code
   }
@@ -35,7 +40,6 @@ class RoomManager {
         return code;
       }
     }
-    // Çok yüksek yoğunlukta 5 haneli koda geç
     let fallback = '';
     for (let i = 0; i < CODE_LENGTH + 1; i += 1) {
       const idx = Math.floor(Math.random() * CODE_ALPHABET.length);
@@ -44,12 +48,43 @@ class RoomManager {
     return fallback;
   }
 
+  async resolvePlayerIdentity({ nickname, authToken, avatar, frameColor }) {
+    if (authToken && this.authService) {
+      const profile = await this.authService.getProfileFromToken(authToken);
+      if (profile) {
+        return {
+          ok: true,
+          userId: profile.id,
+          nickname: profile.username,
+          avatar: normalizeAvatar(profile.avatar),
+          frameColor: normalizeFrameColor(profile.frame_color),
+          isAuthenticated: true,
+        };
+      }
+    }
+
+    const cleanName = sanitizeNickname(nickname);
+    if (cleanName.length < 2) {
+      return { ok: false, error: 'Takma adın en az 2 karakter olmalı.' };
+    }
+
+    return {
+      ok: true,
+      userId: null,
+      nickname: cleanName,
+      avatar: normalizeAvatar(avatar),
+      frameColor: normalizeFrameColor(frameColor),
+      isAuthenticated: false,
+    };
+  }
+
   getRoomInfo(code) {
     const normalized = normalizeRoomCode(code);
     const room = this.rooms.get(normalized);
     if (!room) return null;
 
     const gameMod = getGameModule(room.gameId);
+    const host = room.players[0] || null;
     return {
       code: room.code,
       gameId: room.gameId,
@@ -59,7 +94,9 @@ class RoomManager {
       playerCount: room.players.length,
       maxPlayers: room.maxPlayers,
       isFull: room.players.length >= room.maxPlayers,
-      hostNickname: room.players[0] ? room.players[0].nickname : null,
+      hostNickname: host ? host.nickname : null,
+      hostAvatar: host ? host.avatar : null,
+      hostFrameColor: host ? host.frameColor : null,
     };
   }
 
@@ -76,23 +113,30 @@ class RoomManager {
       players: room.players.map((p) => ({
         id: p.id,
         nickname: p.nickname,
+        avatar: p.avatar,
+        frameColor: p.frameColor,
         isHost: p.isHost,
+        isAuthenticated: p.isAuthenticated,
       })),
     };
   }
 
-  createRoom(socket, { gameId, nickname }) {
+  async createRoom(socket, { gameId, nickname, authToken, avatar, frameColor } = {}) {
     const gameMod = getGameModule(gameId);
     if (!gameMod || gameMod.meta.status !== 'active') {
       return { ok: false, error: 'Seçilen oyun şu anda aktif değil.' };
     }
 
-    const cleanName = sanitizeNickname(nickname);
-    if (cleanName.length < 2) {
-      return { ok: false, error: 'Takma adın en az 2 karakter olmalı.' };
+    const identity = await this.resolvePlayerIdentity({
+      nickname,
+      authToken,
+      avatar,
+      frameColor,
+    });
+    if (!identity.ok) {
+      return { ok: false, error: identity.error };
     }
 
-    // Oyuncu zaten başka bir odadaysa önce oradan temiz çık
     this.leaveRoom(socket, 'switched');
 
     const code = this.generateUniqueCode();
@@ -101,11 +145,15 @@ class RoomManager {
       gameId: gameMod.meta.id,
       minPlayers: gameMod.meta.minPlayers,
       maxPlayers: gameMod.meta.maxPlayers,
-      status: 'waiting', // 'waiting' | 'playing'
+      status: 'waiting',
       players: [
         {
           id: socket.id,
-          nickname: cleanName,
+          userId: identity.userId,
+          nickname: identity.nickname,
+          avatar: identity.avatar,
+          frameColor: identity.frameColor,
+          isAuthenticated: identity.isAuthenticated,
           isHost: true,
         },
       ],
@@ -117,19 +165,23 @@ class RoomManager {
     this.socketToRoom.set(socket.id, code);
     socket.join(code);
 
-    const serialized = this.serializeRoom(room);
-    return { ok: true, room: serialized };
+    return { ok: true, room: this.serializeRoom(room) };
   }
 
-  joinRoom(socket, { code, nickname }) {
+  async joinRoom(socket, { code, nickname, authToken, avatar, frameColor } = {}) {
     const normalizedCode = normalizeRoomCode(code);
     if (!normalizedCode || normalizedCode.length < 4) {
       return { ok: false, error: 'Geçerli bir oda kodu gir (örn: K7M2).' };
     }
 
-    const cleanName = sanitizeNickname(nickname);
-    if (cleanName.length < 2) {
-      return { ok: false, error: 'Takma adın en az 2 karakter olmalı.' };
+    const identity = await this.resolvePlayerIdentity({
+      nickname,
+      authToken,
+      avatar,
+      frameColor,
+    });
+    if (!identity.ok) {
+      return { ok: false, error: identity.error };
     }
 
     const room = this.rooms.get(normalizedCode);
@@ -145,12 +197,15 @@ class RoomManager {
       return { ok: false, error: 'Bu oda şu anda dolu.' };
     }
 
-    // Başka bir odadaysa önce oradan ayrıl
     this.leaveRoom(socket, 'switched');
 
     room.players.push({
       id: socket.id,
-      nickname: cleanName,
+      userId: identity.userId,
+      nickname: identity.nickname,
+      avatar: identity.avatar,
+      frameColor: identity.frameColor,
+      isAuthenticated: identity.isAuthenticated,
       isHost: false,
     });
 
@@ -160,12 +215,36 @@ class RoomManager {
     const serialized = this.serializeRoom(room);
     this.io.to(normalizedCode).emit('room:update', serialized);
 
-    // Gerekli oyuncu sayısına ulaşıldıysa oyunu başlat
     if (room.players.length >= room.minPlayers && !room.gameSession) {
       this.startGameForRoom(room);
     }
 
     return { ok: true, room: this.serializeRoom(room) };
+  }
+
+  async handleMatchEnd({ winnerId, isDraw, players }) {
+    if (!this.authService || !Array.isArray(players)) return;
+
+    const outcomes = players
+      .filter((p) => Boolean(p.userId))
+      .map((p) => ({
+        socketId: p.id,
+        userId: p.userId,
+        didWin: !isDraw && Boolean(winnerId) && winnerId === p.id,
+      }));
+
+    if (outcomes.length === 0) return;
+
+    try {
+      const updates = await this.authService.recordMatchStats(outcomes);
+      for (const item of updates) {
+        this.io.to(item.socketId).emit('profile:stats_updated', {
+          profile: item.profile,
+        });
+      }
+    } catch (err) {
+      console.error('[RoomManager] handleMatchEnd stats update failed:', err);
+    }
   }
 
   startGameForRoom(room) {
@@ -178,7 +257,13 @@ class RoomManager {
       this.io.to(playerId).emit(eventName, data);
     };
 
-    const perGameOptions = this.gameOptions[room.gameId] || {};
+    const perGameOptions = {
+      ...(this.gameOptions[room.gameId] || {}),
+      onMatchEnd: (matchSummary) => {
+        this.handleMatchEnd(matchSummary);
+      },
+    };
+
     room.gameSession = gameMod.createSession(room, emitToPlayer, perGameOptions);
 
     const serialized = this.serializeRoom(room);
@@ -232,13 +317,11 @@ class RoomManager {
     const leavingPlayer = room.players.find((p) => p.id === socket.id);
     room.players = room.players.filter((p) => p.id !== socket.id);
 
-    // Oyun oturumunu ve zamanlayıcıları temizle
     if (room.gameSession) {
       room.gameSession.destroy();
       room.gameSession = null;
     }
 
-    // Odada kalan diğer oyunculara temiz bildirim gönder ve odayı kapat
     if (room.players.length > 0 && leavingPlayer) {
       for (const remaining of room.players) {
         this.socketToRoom.delete(remaining.id);

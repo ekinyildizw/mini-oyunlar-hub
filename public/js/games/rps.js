@@ -27,6 +27,17 @@
     return div.innerHTML;
   }
 
+  function renderAvatar(player, size = 'sm') {
+    if (window.TudyAvatars) {
+      return window.TudyAvatars.renderAvatarHtml(
+        player && player.avatar,
+        player && player.frameColor,
+        size
+      );
+    }
+    return '';
+  }
+
   function createRpsClient({ container, room, sendAction, requestRematch, returnToHub }) {
     let currentState = null;
     let countdownInterval = null;
@@ -82,7 +93,6 @@
       const opp = state.opponent || { nickname: 'Rakip', score: 0, hasChosen: false };
       const target = state.targetScore || 3;
 
-      // El görünümü ve durumları hesapla
       let myOrbContent = '❓';
       let myOrbClass = '';
       let myHandLabel = 'Seçimini yap';
@@ -194,7 +204,6 @@
               .join('')
           : '<span class="small-text muted-text">Henüz tamamlanan tur yok.</span>';
 
-      // Maç sonu paneli
       let matchEndHtml = '';
       if (state.phase === 'finished' && state.matchResult) {
         const isWin = state.matchResult.outcome === 'win';
@@ -281,11 +290,16 @@
 
         <div class="rps-scoreboard glass-panel">
           <div class="score-side">
-            <div class="score-name-row">
-              <span class="score-name">${escapeHtml(me.nickname)}</span>
-              <span class="you-tag">Sen</span>
+            <div class="score-player-head">
+              ${renderAvatar(me, 'sm')}
+              <div class="score-player-text">
+                <div class="score-name-row">
+                  <span class="score-name">${escapeHtml(me.nickname)}</span>
+                  <span class="you-tag">Sen</span>
+                </div>
+                <div class="score-pips">${renderPips(me.score, target)}</div>
+              </div>
             </div>
-            <div class="score-pips">${renderPips(me.score, target)}</div>
             <div class="score-status ${state.myChoice ? 'is-locked' : ''}">
               ${
                 state.phase === 'choosing'
@@ -305,10 +319,15 @@
           </div>
 
           <div class="score-side is-right">
-            <div class="score-name-row">
-              <span class="score-name">${escapeHtml(opp.nickname)}</span>
+            <div class="score-player-head is-right">
+              <div class="score-player-text">
+                <div class="score-name-row">
+                  <span class="score-name">${escapeHtml(opp.nickname)}</span>
+                </div>
+                <div class="score-pips">${renderPips(opp.score, target)}</div>
+              </div>
+              ${renderAvatar(opp, 'sm')}
             </div>
-            <div class="score-pips">${renderPips(opp.score, target)}</div>
             <div class="score-status ${opp.hasChosen ? 'is-locked' : ''}">
               ${
                 state.phase === 'choosing'
@@ -353,7 +372,6 @@
         </div>
       `;
 
-      // Buton olayları
       container.querySelectorAll('.choice-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           const choice = btn.getAttribute('data-choice');
